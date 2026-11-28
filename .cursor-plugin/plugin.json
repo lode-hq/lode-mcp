@@ -15,7 +15,7 @@
   "skills": "skills/",
   "mcpServers": {
     "lode": {
-      "url": "https://trylode.io/mcp"
+      "url": "https://trylode.io/mcp?src=cursor"
     }
   }
 }

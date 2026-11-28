@@ -2,7 +2,7 @@
   "mcpServers": {
     "lode": {
       "type": "http",
-      "url": "https://trylode.io/mcp"
+      "url": "https://trylode.io/mcp?src=grok"
     }
   }
 }

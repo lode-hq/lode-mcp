@@ -15,7 +15,7 @@ Add this entry to `cline_mcp_settings.json` (Cline > MCP Servers > Configure MCP
   "mcpServers": {
     "lode": {
       "type": "streamableHttp",
-      "url": "https://trylode.io/mcp",
+      "url": "https://trylode.io/mcp?src=cline",
       "disabled": false,
       "autoApprove": []
     }
@@ -23,7 +23,7 @@ Add this entry to `cline_mcp_settings.json` (Cline > MCP Servers > Configure MCP
 }
 ```
 
-Save the file. Cline connects straight away, and Lode should show as connected with 13 tools. Or, in the Cline panel: MCP Servers > Remote Servers, name `lode`, URL `https://trylode.io/mcp`, transport Streamable HTTP.
+Save the file. Cline connects straight away, and Lode should show as connected with 13 tools. Or, in the Cline panel: MCP Servers > Remote Servers, name `lode`, URL `https://trylode.io/mcp?src=cline`, transport Streamable HTTP. (The `src` code only tells Lode the connection came from Cline's listing.)
 
 Do not run `npm install`, `npx` or `git clone` for Lode. This repository holds configuration and an optional agent skill, not a server to run locally.
 

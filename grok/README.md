@@ -42,7 +42,7 @@ A fact Lode does not record means "not documented", not "not supported".
 
 | Part | Calls | Credentials | Reads or writes on your machine |
 | --- | --- | --- | --- |
-| MCP server (`.mcp.json`) | `https://trylode.io/mcp` | none | nothing |
+| MCP server (`.mcp.json`) | `https://trylode.io/mcp?src=grok` (the `src` code only tells Lode the connection came from this listing) | none | nothing |
 | Skill script (`skills/lode-integration-check/scripts/lode.mjs`) | `https://trylode.io` only: `/api/` files, `/v1/integrations`, `/v1/triage`, and `/v1/feedback/*` only when you run `request` or add `--share` | none | listed per command in [PERMISSIONS.md](skills/lode-integration-check/PERMISSIONS.md) |
 
 - No hooks, commands, subagents, install scripts or dependencies.
