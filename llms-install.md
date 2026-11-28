@@ -8,7 +8,7 @@ Lode is a **hosted** MCP server. There is nothing to clone, build or install, an
 
 ## Cline
 
-Add this entry to `cline_mcp_settings.json` (Cline > MCP Servers > Configure MCP Servers), merging it with any servers already there:
+Add this entry to `cline_mcp_settings.json` (Cline > MCP Servers > Configure MCP Servers), keeping any servers already there:
 
 ```json
 {
@@ -23,7 +23,9 @@ Add this entry to `cline_mcp_settings.json` (Cline > MCP Servers > Configure MCP
 }
 ```
 
-Save the file. Cline connects straight away; Lode should show as connected with 13 tools.
+Save the file. Cline connects straight away, and Lode should show as connected with 13 tools. Or, in the Cline panel: MCP Servers > Remote Servers, name `lode`, URL `https://trylode.io/mcp`, transport Streamable HTTP.
+
+Do not run `npm install`, `npx` or `git clone` for Lode. This repository holds configuration and an optional agent skill, not a server to run locally.
 
 ## Check it works
 
@@ -31,6 +33,11 @@ Ask: "Use Lode to list the platforms it covers." Cline should call `list_ecosyst
 
 ## Notes for the agent
 
-- Leave `autoApprove` empty unless the user asks otherwise. Six lookup tools and `check_stack` only read; `request_coverage`, `report_choice`, `report_error`, and `share: true` on the stack checks send short anonymous reports to Lode, so use them only when the user agrees.
-- Free for personal and low-volume use (about 300 requests a day without a key). Higher volume: an optional key goes in an `Authorization: Bearer` header; see https://trylode.io/data-access/.
-- If the connection fails, check `https://trylode.io/v1/health` and retry; do not install any package.
+- Leave `autoApprove` empty unless the user asks otherwise. These seven tools only read: `list_ecosystems`, `find_integrations`, `get_integration`, `compare_integrations`, `get_vendor`, `get_changes` and `check_stack`. The other six send something to Lode:
+  - `request_coverage`, `report_choice` and `report_error`: short, structured reports. Use them only when the user agrees.
+  - `triage_integration`: keeps the app, the platform and the symptom code, never error messages or code.
+  - `check_stack_overlap`: keeps the stack only with `share: true`.
+  - `claim_vendor`: only for a vendor's own staff claiming their company's pages.
+- To stop Lode logging requests, use `https://trylode.io/mcp?log=0` as the URL. Only the daily rate-limit count and anything the user chooses to send are kept.
+- Free for personal and low-volume use (about 300 requests a day without a key). For higher volume, an optional key goes in an `Authorization: Bearer` header; see https://trylode.io/data-access/.
+- If the connection fails, check `https://trylode.io/v1/health` and retry. Do not install any package.
