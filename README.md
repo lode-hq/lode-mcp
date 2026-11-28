@@ -60,12 +60,12 @@ Or add it to a project's `.mcp.json`:
 }
 ```
 
-**Cline:** MCP Servers > Remote Servers, enter `https://trylode.io/mcp` and choose Streamable HTTP. Or add to `cline_mcp_settings.json` (step-by-step notes for agents in [`llms-install.md`](llms-install.md)):
+**Cline:** MCP Servers > Remote Servers, enter `https://trylode.io/mcp?src=cline` and choose Streamable HTTP. Or add to `cline_mcp_settings.json` (step-by-step notes for agents in [`llms-install.md`](llms-install.md)):
 
 ```json
 {
   "mcpServers": {
-    "lode": { "type": "streamableHttp", "url": "https://trylode.io/mcp" }
+    "lode": { "type": "streamableHttp", "url": "https://trylode.io/mcp?src=cline" }
   }
 }
 ```

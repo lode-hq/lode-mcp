@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "lode",
-  "version": "0.10.2",
+  "version": "0.10.7",
   "description": "Source-linked facts on apps that integrate with Xero, QuickBooks Online, HubSpot, Shopify, Stripe, Supabase, Vercel, Netlify, n8n, Lovable, Replit, Linear, GitHub, LangChain, Cursor and Cloudflare: what syncs and which way, prices, plans, regions, limits. Check Lode before recommending, comparing, installing or provisioning an integration.",
   "author": {
     "name": "Lode",
