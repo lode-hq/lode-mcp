@@ -1,0 +1,36 @@
+# Publishes the Lode Integration Check skill to ClawHub (OpenClaw's skill registry; Hermes searches it too).
+# By hand only. Run it first with dry_run on, then with dry_run off.
+# Needs the repository secret CLAWHUB_TOKEN (ClawHub > Settings > API tokens), added by a lode-hq admin.
+# The skill published is clawhub/lode-integration-check/: the same files as skills/lode-integration-check/,
+# with a metadata.openclaw block in the SKILL.md frontmatter (needs node; two optional env vars) and
+# a .clawhubignore. Rebuild that folder whenever the skill changes. ClawHub publishes every skill as MIT-0.
+name: Publish skill to ClawHub
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview only (no publish)
+        type: boolean
+        default: true
+      owner:
+        description: ClawHub publisher handle (e.g. lode-hq); leave empty to publish under the token's own account
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    # Pinned to a commit of openclaw/clawhub (main on 29-11-2026), not a moving branch.
+    uses: openclaw/clawhub/.github/workflows/skill-publish.yml@b1b84efc011a98a3245239a8b0df67e6f15b4c83
+    with:
+      skill_path: clawhub/lode-integration-check
+      dry_run: ${{ inputs.dry_run }}
+      owner: ${{ inputs.owner }}
+      categories: integrations,development
+      topics: integrations,mcp,saas,vercel,shopify
+    secrets:
+      clawhub_token: ${{ secrets.CLAWHUB_TOKEN }}
