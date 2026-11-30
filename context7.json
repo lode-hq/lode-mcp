@@ -2,6 +2,14 @@
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "Lode",
   "description": "Check before you install an integration. Lode is an independent, source-linked database of facts about apps that integrate with Cloudflare, Cursor, GitHub, HubSpot, LangChain, Linear, Lovable, n8n, Netlify, QuickBooks Online, Replit, Shopify, Stripe, Supabase, Vercel and Xero, served to agents through a hosted MCP server, an agent skill and a JSON API.",
-  "excludeFolders": ["grok", "clawhub", "assets"],
-  "excludeFiles": ["TRIGGER-TEST.md"]
+  "excludeFolders": [
+    "grok",
+    "clawhub",
+    "assets"
+  ],
+  "excludeFiles": [
+    "TRIGGER-TEST.md"
+  ],
+  "url": "https://context7.com/lode-hq/lode-mcp",
+  "public_key": "pk_ziMJ02yW9Dj2nBrSD0GV9"
 }
