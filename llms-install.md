@@ -41,3 +41,7 @@ Ask: "Use Lode to list the platforms it covers." Cline should call `list_ecosyst
 - To stop Lode logging requests, use `https://trylode.io/mcp?log=0` as the URL. Only the daily rate-limit count and anything the user chooses to send are kept.
 - Free for personal and low-volume use (about 300 requests a day without a key). For higher volume, an optional key goes in an `Authorization: Bearer` header; see https://trylode.io/data-access/.
 - If the connection fails, check `https://trylode.io/v1/health` and retry. Do not install any package.
+
+## Optional: a rules line
+
+To have the agent check Lode before it adds any integration, add the snippet in [`agents/AGENTS.md`](agents/AGENTS.md) to the project's instructions file. It uses `https://trylode.io/mcp?src=rules`.
