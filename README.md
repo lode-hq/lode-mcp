@@ -165,6 +165,7 @@ For Cursor, use [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc). With the ski
 - **Change feed:** [JSON](https://trylode.io/api/changes.json) and [RSS](https://trylode.io/changes.xml)
 - **Official MCP Registry:** `io.trylode/lode`
 - **Glama:** [io.trylode/lode](https://glama.ai/mcp/connectors/io.trylode/lode)
+- **Integration failure codes (open spec, CC BY 4.0):** [spec/integration-failure-codes](spec/integration-failure-codes/): 27 codes plus `other` that name how an integration fails (auth, plans, limits, runtime, data, webhooks, versioning, network, setup, outages, MCP). Free to use in your own agent, tool or docs; the same codes `triage_integration` takes.
 
 ## Contact
 
@@ -174,4 +175,4 @@ For Cursor, use [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc). With the ski
 
 ## Licence
 
-The code and agent packs in this repository are MIT licensed. The data the server returns is covered by Lode's terms on the [agents and developers page](https://trylode.io/agents/): Lode's facts are free to use, with a link to the Lode page each fact came from. Copying or republishing the database, in whole or in large part, or using it to build a competing service needs a licence from data@trylode.io.
+The code and agent packs in this repository are MIT licensed, except `spec/integration-failure-codes/`, which is CC BY 4.0. The data the server returns is covered by Lode's terms on the [agents and developers page](https://trylode.io/agents/): Lode's facts are free to use, with a link to the Lode page each fact came from. Copying or republishing the database, in whole or in large part, or using it to build a competing service needs a licence from data@trylode.io.
