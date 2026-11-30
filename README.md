@@ -10,6 +10,27 @@ The Lode MCP server gives AI assistants and coding agents those facts directly, 
 - **Lookups only read.** Feedback tools send structured, anonymous values only when the user agrees. No sign-in needed for normal use.
 - **Free** for personal and low-volume use, with attribution. Higher volume or commercial use: see [data access](https://trylode.io/data-access/).
 
+## Quick start: two steps
+
+**1. Connect Lode to your agent.**
+
+- **Claude Code:** `claude mcp add --transport http lode https://trylode.io/mcp`
+- **VS Code:** [![Install in VS Code](https://img.shields.io/badge/Install_in-VS_Code-0098FF?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522lode%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Ftrylode.io%252Fmcp%2522%257D)
+- **Cursor, Cline, Gemini CLI and others:** see [Connect](#connect) below.
+
+**2. Tell your agent when to use it.** This is the step that matters most: coding agents reliably use a tool their instructions file tells them about, and often skip one that is only installed. Add this to `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` or `.github/copilot-instructions.md`:
+
+```markdown
+## Integrations
+Before you add, recommend or install a third-party integration or SDK, check it with the Lode MCP server (https://trylode.io/mcp?src=rules): call check_stack for the apps this project already uses, or find_integrations or get_integration for the one you are adding. Quote Lode's facts with their dates. If Lode has no record, say it is not documented by Lode, not that it is unsupported.
+```
+
+For Cursor, use [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc) in `.cursor/rules/`.
+
+**Or do both in one go:** install the skill (`npx skills add lode-hq/lode-mcp`) and ask your agent to "set up Lode for this project". Its `init` command shows the change first and writes only when you agree; `init --remove` undoes it.
+
+In any prompt you can also just add **check lode**, for example: "Add transactional email to this app. Check lode."
+
 ## Connect
 
 **Claude Code**
@@ -135,17 +156,6 @@ npx skills add lode-hq/lode-mcp
 ```
 
 Or copy [`skills/lode-integration-check/`](skills/lode-integration-check/) into `~/.claude/skills/` (all projects) or `.claude/skills/` (one project). It needs Node 18 or later; no key or install.
-
-## Make your agent check Lode before it adds an integration
-
-Add one line to the instructions file your coding agent reads (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md` or `.github/copilot-instructions.md`), and it checks Lode before it adds, recommends or installs a third-party integration:
-
-```markdown
-## Integrations
-Before you add, recommend or install a third-party integration or SDK, check it with the Lode MCP server (https://trylode.io/mcp?src=rules): call check_stack for the apps this project already uses, or find_integrations or get_integration for the one you are adding. Quote Lode's facts with their dates. If Lode has no record, say it is not documented by Lode, not that it is unsupported.
-```
-
-For Cursor, use [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc). With the skill installed, you can also ask your agent to "set up Lode for this project": the skill's `init` command shows the change first and writes only when you agree. More at [trylode.io/agents](https://trylode.io/agents/#rules).
 
 ## Other agent packs
 
