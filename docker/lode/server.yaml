@@ -1,0 +1,16 @@
+name: lode
+type: remote
+meta:
+  category: devops
+  tags:
+    - integrations
+    - developer-tools
+    - documentation
+    - remote
+about:
+  title: Lode
+  description: Sourced integration facts for 16 platforms incl. Xero, HubSpot, Stripe, Shopify, Cursor, Cloudflare
+  icon: https://trylode.io/brand/lode-icon-dark-192.png
+remote:
+  transport_type: streamable-http
+  url: https://trylode.io/mcp?src=docker
