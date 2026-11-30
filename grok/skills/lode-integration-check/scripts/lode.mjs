@@ -857,10 +857,17 @@ async function triageCmd(app, platform, opts) {
   if (!SYMPTOM_CODES.includes(opts.symptom)) return `Give one symptom code with --symptom: ${SYMPTOM_CODES.join(', ')}`;
   const q = new URLSearchParams({ app, platform: eco, symptom: opts.symptom });
   if (typeof opts.status === 'string' && /^[1-5]\d\d$/.test(opts.status)) q.set('http_status', opts.status);
-  if (typeof opts.object === 'string') q.set('object', opts.object);
+  // Only one of the platform's own object codes is sent (ClawHub review, 30-11-2026): anything else stays on the machine.
+  let objectNote = '';
+  if (typeof opts.object === 'string') {
+    const code = opts.object.trim().toLowerCase().replace(/[\s_]+/g, '-');
+    const vocab = new Set(((await get(`/api/ecosystems/${eco}.json`))?.objects || []).map((o) => o.slug));
+    if (vocab.has(code)) q.set('object', code);
+    else objectNote = ` The object "${opts.object}" was not sent: it is not one of ${eco}'s object codes.`;
+  }
   const share = opts.share === true && TRIAGE_OUTCOMES.includes(opts.outcome);
   if (share) { q.set('outcome', opts.outcome); q.set('share', 'true'); if (typeof opts.switched === 'string') q.set('switched_to', opts.switched); }
-  const sent = `Sent to Lode: app "${app}", platform ${eco}, symptom ${opts.symptom}${q.get('http_status') ? `, status class ${q.get('http_status')[0]}xx` : ''}${share ? `, outcome ${opts.outcome} (the user agreed)` : ''}. No error text, logs or code.`;
+  const sent = `Sent to Lode: app "${app}", platform ${eco}, symptom ${opts.symptom}${q.get('http_status') ? `, status class ${q.get('http_status')[0]}xx` : ''}${q.get('object') ? `, object ${q.get('object')}` : ''}${share ? `, outcome ${opts.outcome} (the user agreed)` : ''}. No error text, logs or code.${objectNote}`;
   const body = await get(`/v1/triage?${q}`);
   if (!body || body.found === false) return `${sent}\n${body?.not_documented || `Lode has no record for "${app}" on ${eco}. Not documented is not the same as not supported.`}`;
   const out = [`${body.app} on ${body.platform}: ${body.symptom} (${body.symptom_label})`, body.url ? `Lode page: ${body.url} | verified ${body.last_verified || 'unknown'}` : ''];
