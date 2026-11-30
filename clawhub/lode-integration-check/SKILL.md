@@ -13,6 +13,15 @@ metadata:
       - name: LODE_UA
         required: false
         description: Optional. User agent sent to Lode; defaults to lode-skill/0.1.
+      - name: LODE_GATE_LOG
+        required: false
+        description: Optional, Lode Gate only. Set to 0 to get Lode's facts with nothing kept by Lode.
+      - name: LODE_GATE_URL
+        required: false
+        description: Optional, Lode Gate only. Accepted only as a local address, for Lode's own tests.
+      - name: CLAUDE_PROJECT_DIR
+        required: false
+        description: Set by Claude Code. Lode Gate checks only whether named platform config files exist in this folder.
     homepage: https://trylode.io/agents/
 ---
 
@@ -241,6 +250,20 @@ any config file it can't parse alone (it tells you the entry to add by hand), ch
 code or hooks, and sends nothing to Lode. Committed, the files give every teammate and sub-agent in the project Lode with no
 setup. `init --remove --yes` undoes only what `init` added (noted in `.claude/lode-init.json`).
 
+## Lode Gate (opt-in): facts before the agent installs an SDK
+
+```
+node scripts/lode.mjs init --gate [--mode ask] [--shared]
+```
+
+Only when the user asks for it. It shows the change first; run it again with `--yes` once the user agrees. It adds
+one Claude Code PreToolUse hook to `.claude/settings.local.json` (only for this user; with `--shared`, to
+`.claude/settings.json` for everyone who opens the project, which teammates should agree to): from the next session, just before Claude installs a
+package on Lode's list (npm, pnpm, yarn, bun, pip, uv or poetry), Lode's facts for it (plan needed, regions, a
+deprecated package or an advisory on its latest version, the Lode page with its verified date) are added to
+Claude's context. It never blocks; with `--mode ask` an install with a warning goes to the permission prompt. Other
+installs send nothing. `init --gate --remove --yes` turns it off. See PERMISSIONS.md for exactly what it reads and sends.
+
 ## Rules for the answer
 
 1. Use Lode's facts as written and keep each source link. Give the Lode page link and the
@@ -270,7 +293,9 @@ days since chosen. `adr` and `stack` work locally and read only Lode's public fi
 `--share` does `adr` send the project code, platform, Lode ids and a count of other options, and the fixed
 reason, status, constraint and workaround codes with the days since the decision, and `stack` the app
 and platform codes it found and the framework. `triage` sends the app, the platform, the symptom code and the
-HTTP status if given (Lode keeps only its class), and the outcome only with `--share`. `init` sends nothing.
+HTTP status if given (Lode keeps only its class), and the outcome only with `--share`. `init` sends nothing. The
+Lode Gate hook, once switched on, sends only for installs of packages on Lode's list: those package names, the
+package manager, platform codes from config file names, the mode and a random session code.
 Nothing else from the user's project, prompt or machine
 is sent, and no free text. Privacy:
 https://trylode.io/privacy/
