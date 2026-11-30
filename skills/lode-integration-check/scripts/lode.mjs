@@ -940,16 +940,23 @@ async function initCmd({ client = 'all', yes = false, remove = false } = {}) {
       marker.skill_files = {};
       for (const rel of SKILL_FILES) {
         const from = path.join(skillSrc, rel), to = path.join(skillDst, rel);
-        if (!fs.existsSync(from)) continue;
+        if (!fs.existsSync(from) || !safe(path.join(skillRel, rel))) continue;
         fs.mkdirSync(path.dirname(to), { recursive: true });
-        fs.copyFileSync(from, to);
+        if (!safe(path.join(skillRel, rel))) continue;
+        try { fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL); } catch { continue; } // never over an existing file
         marker.skill_files[rel] = hash(to);
       }
     }
     if (p.do === 'remove-skill') {
-      // Delete only the files lode init copied and nobody has changed; keep the folder if anything else is in it
-      for (const [rel, h] of Object.entries(marker.skill_files || {})) { const f = path.join(skillDst, rel); try { if (hash(f) === h) fs.rmSync(f); } catch { /* already gone */ } }
-      for (const d of [path.join(skillDst, 'scripts'), skillDst]) { try { if (!fs.readdirSync(d).length) fs.rmdirSync(d); } catch { /* not empty or gone */ } }
+      // Delete only files lode init copies (a fixed list, never a path read from the marker), inside the skill
+      // folder, not through links, regular files only, and only if nobody has changed them (security review 30-11-2026)
+      for (const [rel, h] of Object.entries(marker.skill_files || {})) {
+        if (!SKILL_FILES.includes(rel) || !safe(path.join(skillRel, rel))) continue;
+        const f = path.join(skillDst, rel);
+        if (!path.resolve(f).startsWith(path.resolve(skillDst) + path.sep)) continue;
+        try { if (fs.lstatSync(f).isFile() && hash(f) === h) fs.rmSync(f); } catch { /* already gone */ }
+      }
+      for (const d of [path.join(skillDst, 'scripts'), skillDst]) { try { if (!fs.lstatSync(d).isSymbolicLink() && !fs.readdirSync(d).length) fs.rmdirSync(d); } catch { /* not empty or gone */ } }
       marker.skill_files = {};
     }
   }
