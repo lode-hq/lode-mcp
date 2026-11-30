@@ -136,6 +136,17 @@ npx skills add lode-hq/lode-mcp
 
 Or copy [`skills/lode-integration-check/`](skills/lode-integration-check/) into `~/.claude/skills/` (all projects) or `.claude/skills/` (one project). It needs Node 18 or later; no key or install.
 
+## Make your agent check Lode before it adds an integration
+
+Add one line to the instructions file your coding agent reads (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md` or `.github/copilot-instructions.md`), and it checks Lode before it adds, recommends or installs a third-party integration:
+
+```markdown
+## Integrations
+Before you add, recommend or install a third-party integration or SDK, check it with the Lode MCP server (https://trylode.io/mcp?src=rules): call check_stack for the apps this project already uses, or find_integrations or get_integration for the one you are adding. Quote Lode's facts with their dates. If Lode has no record, say it is not documented by Lode, not that it is unsupported.
+```
+
+For Cursor, use [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc). With the skill installed, you can also ask your agent to "set up Lode for this project": the skill's `init` command shows the change first and writes only when you agree. More at [trylode.io/agents](https://trylode.io/agents/#rules).
+
 ## Other agent packs
 
 | File | For |
