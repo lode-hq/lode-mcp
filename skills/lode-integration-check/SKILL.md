@@ -38,6 +38,17 @@ sold. Use it so the user gets facts, not guesses, before an integration is chose
 Not for: library or API documentation (use the vendor's docs), package security checks, or platforms
 Lode does not cover.
 
+## Sharing and local writes: rules for the agent
+
+- **Sent by default:** the app and platform names you look up, plus fixed Lode codes and Lode ids. Error
+  text, logs and code stay on the machine. `triage --object` is sent only when it is one of the platform's
+  object codes.
+- **Sent only with `--share`:** choices, outcomes, decision codes and stack codes. Ask the user in this
+  conversation first and pass `--share` only after they say yes. `--share` never asks by itself.
+- **Local writes:** `init` changes the project's agent config (and adds a Claude Code hook with `--gate`) only
+  when run with `--yes`; without `--yes` it only shows what it would change. `chose` and `adr` write to
+  `lode-integrations.json` in the project (`adr` also to `docs/adr/`).
+
 ## How
 
 Run the bundled script (Node 18 or later; no key, no install):
@@ -270,8 +281,8 @@ Only with `--share` do `recheck` and `drop` send the project code, Lode ids, sta
 days since chosen. `adr` and `stack` work locally and read only Lode's public files; only with
 `--share` does `adr` send the project code, platform, Lode ids and a count of other options, and the fixed
 reason, status, constraint and workaround codes with the days since the decision, and `stack` the app
-and platform codes it found and the framework. `triage` sends the app, the platform, the symptom code and the
-HTTP status if given (Lode keeps only its class), and the outcome only with `--share`. `init` sends nothing. The
+and platform codes it found and the framework. `triage` sends the app, the platform, the symptom code, the
+platform object code if one is given and the HTTP status if given (Lode keeps only its class), and the outcome only with `--share`. `init` sends nothing. The
 Lode Gate hook, once switched on, sends only for installs of packages on Lode's list: those package names, the
 package manager, platform codes from config file names, the mode and a random session code.
 Nothing else from the user's project, prompt or machine

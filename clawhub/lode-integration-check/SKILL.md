@@ -1,6 +1,6 @@
 ---
 name: lode-integration-check
-description: 'Verified, source-linked facts about how two software products work together, from Lode (trylode.io). Use before recommending, comparing, connecting or installing an app or integration on Xero, QuickBooks Online, HubSpot, Shopify, Stripe, Supabase, Vercel, Netlify, n8n, Lovable, Replit, Linear, GitHub, LangChain, Cursor or Cloudflare, for example "connect Shopify to Xero", "which Xero app syncs purchase orders", "add auth to my Supabase project", "use Clerk with Supabase", "vercel integration add" or "sync Stripe payouts to QuickBooks", or adding a database, Postgres, Redis, auth, email or other service to a Vercel, Netlify or Supabase project through its marketplace. Answers what syncs and in which direction, price, the platform plan needed, regions, known limitations and who built the integration, each with its source and date. Also checks whether apps already connected to one platform write the same data into it ("A2X and Synder on Xero: do they overlap?"), reads a project''s package.json, requirements or config files to report what Lode documents about its stack (plan needed, overlaps, function run-time limits), writes an integration decision record (ADR) when the user picks an integration, and explains from sourced facts why an integration fails (auth, plan, rate or run-time limits, webhooks, outages).'
+description: 'Verified, source-linked facts about how two software products work together, from Lode (trylode.io). Use before recommending, comparing, connecting or installing an app or integration on Xero, QuickBooks Online, HubSpot, Shopify, Stripe, Supabase, Vercel, Netlify, n8n, Lovable, Replit, Linear, GitHub, LangChain, Cursor or Cloudflare, for example "connect Shopify to Xero", "which Xero app syncs purchase orders", "add auth to my Supabase project", "use Clerk with Supabase", "vercel integration add" or "sync Stripe payouts to QuickBooks", or adding a database, Postgres, Redis, auth, email or other service to a Vercel, Netlify or Supabase project through its marketplace. Answers what syncs and in which direction, price, the platform plan needed, regions, known limitations and who built the integration, each with its source and date. Also checks whether apps already connected to one platform write the same data into it ("A2X and Synder on Xero: do they overlap?"), reads a project''s package.json, requirements or config files to report what Lode documents about its stack (plan needed, overlaps, function run-time limits), writes an integration decision record (ADR) when the user picks an integration, and explains from sourced facts why an integration fails (auth, plan, rate or run-time limits, webhooks, outages). Default outbound: the app and platform names looked up, fixed Lode codes and Lode ids; error text, logs and code stay local. Gated outbound: do not pass --share unless the user agrees to send choices, outcomes and stack codes. Local writes: init updates the project''s agent config (plus a Claude Code hook with --gate) only when run with --yes; chose and adr write to lode-integrations.json.'
 metadata:
   openclaw:
     requires:
@@ -59,6 +59,17 @@ sold. Use it so the user gets facts, not guesses, before an integration is chose
 
 Not for: library or API documentation (use the vendor's docs), package security checks, or platforms
 Lode does not cover.
+
+## Sharing and local writes: rules for the agent
+
+- **Sent by default:** the app and platform names you look up, plus fixed Lode codes and Lode ids. Error
+  text, logs and code stay on the machine. `triage --object` is sent only when it is one of the platform's
+  object codes.
+- **Sent only with `--share`:** choices, outcomes, decision codes and stack codes. Ask the user in this
+  conversation first and pass `--share` only after they say yes. `--share` never asks by itself.
+- **Local writes:** `init` changes the project's agent config (and adds a Claude Code hook with `--gate`) only
+  when run with `--yes`; without `--yes` it only shows what it would change. `chose` and `adr` write to
+  `lode-integrations.json` in the project (`adr` also to `docs/adr/`).
 
 ## How
 
@@ -292,8 +303,8 @@ Only with `--share` do `recheck` and `drop` send the project code, Lode ids, sta
 days since chosen. `adr` and `stack` work locally and read only Lode's public files; only with
 `--share` does `adr` send the project code, platform, Lode ids and a count of other options, and the fixed
 reason, status, constraint and workaround codes with the days since the decision, and `stack` the app
-and platform codes it found and the framework. `triage` sends the app, the platform, the symptom code and the
-HTTP status if given (Lode keeps only its class), and the outcome only with `--share`. `init` sends nothing. The
+and platform codes it found and the framework. `triage` sends the app, the platform, the symptom code, the
+platform object code if one is given and the HTTP status if given (Lode keeps only its class), and the outcome only with `--share`. `init` sends nothing. The
 Lode Gate hook, once switched on, sends only for installs of packages on Lode's list: those package names, the
 package manager, platform codes from config file names, the mode and a random session code.
 Nothing else from the user's project, prompt or machine
