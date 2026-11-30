@@ -47,8 +47,8 @@
 // copies this skill into .claude/skills/, after showing the files and only with --yes; it sends nothing to Lode.
 // Nothing else from your project, prompt or machine is sent; no free text. https://trylode.io/privacy/
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, writeFileSync as fsWriteFileSync, existsSync, readdirSync, mkdirSync, lstatSync, realpathSync } from 'node:fs';
+import { join, resolve as resolvePath, relative as relativePath, isAbsolute as isAbsolutePath } from 'node:path';
 
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 const UA = process.env.LODE_UA || 'lode-skill/0.1 (+https://trylode.io/agents/)';
@@ -332,6 +332,21 @@ async function overlap(platform, apps, { region, share } = {}) {
 export const LOCAL_FILE = 'lode-integrations.json';
 export const RETENTION_REASONS = ['missing-feature', 'price', 'sync-errors', 'setup-effort', 'replaced', 'no-longer-needed', 'other'];
 const localPath = () => join(process.cwd(), LOCAL_FILE);
+// Every file the skill writes in a project goes through here: it refuses a target that is a link, or that sits under
+// a link, so a project can't redirect a write to a file elsewhere (independent security review, 30-11-2026).
+// Checked from the project folder down (the folders above it are the user's own business), plus the target itself.
+export function viaLink(target, cwd = process.cwd()) {
+  let root; try { root = realpathSync(cwd); } catch { root = resolvePath(cwd); }
+  const abs = resolvePath(root, target);
+  const parts = [abs];
+  const rel = relativePath(root, abs);
+  if (rel && !rel.startsWith('..') && !isAbsolutePath(rel)) { let p = root; for (const part of rel.split(/[\\/]/).slice(0, -1)) { p = join(p, part); parts.push(p); } }
+  return parts.some((p) => { try { return lstatSync(p).isSymbolicLink(); } catch { return false; } });
+}
+function writeFileSync(target, data) {
+  if (viaLink(target)) throw new Error(`${target} is a link or sits under one, so the Lode skill won't write there`);
+  return fsWriteFileSync(target, data);
+}
 // A random code made once per file, never derived from paths, names or the machine
 export const newProject = () => randomUUID().replace(/-/g, '').slice(0, 16);
 
@@ -637,6 +652,7 @@ async function adr(platform, opts) {
   const now = today();
   const meta = { lode_adr: 1, project: f.project, platform: eco, considered: options.map((o) => o.key), chosen: chosenKey, ...(typeof opts.reason === 'string' ? { reason: opts.reason } : {}), status: typeof opts.status === 'string' ? opts.status : 'proposed', constraints: cons.codes, workarounds: work.codes, decided: now, updated: now };
   const n = nextAdrNumber();
+  if (viaLink(join(adrDir(), 'x.md'))) return `${ADR_DIR} is a link or sits under one, so the Lode skill won't write a decision record there. Nothing was written.`;
   mkdirSync(adrDir(), { recursive: true });
   const file = join(ADR_DIR, `${String(n).padStart(3, '0')}-${eco}-${String(chosenKey).split('--')[0]}.md`);
   writeFileSync(join(process.cwd(), file), adrMarkdown(meta, options, index.name, n));
