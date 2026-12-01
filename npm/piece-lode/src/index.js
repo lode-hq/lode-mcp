@@ -8,8 +8,7 @@ const { createPiece, createAction, Property, PieceAuth } = require('@activepiece
 
 const BASE = 'https://trylode.io';
 const VERSION = '0.1.0';
-// Lode's own tests set LODE_UA=lode-activepieces-test so their calls can be told apart from real ones (not yet left out
-// of Lode's figures: that is a change to Lode's logging, waiting for Paul). No other value is accepted.
+// Lode's own tests set LODE_UA=lode-activepieces-test, which Lode's figures leave out. No other value is accepted.
 const UA = process.env.LODE_UA === 'lode-activepieces-test' ? `lode-activepieces-test/${VERSION}` : `lode-activepieces/${VERSION} (+https://trylode.io/agents/)`;
 // Lode's live platforms (the API answers for these only). Kept equal to Lode's list by a test in lode-hq/Lode.
 const PLATFORMS = ['cloudflare', 'cursor', 'github', 'hubspot', 'langchain', 'linear', 'lovable', 'n8n', 'netlify', 'quickbooks-online', 'replit', 'shopify', 'stripe', 'supabase', 'vercel', 'xero'];
