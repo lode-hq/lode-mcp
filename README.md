@@ -22,7 +22,7 @@ The Lode MCP server gives AI assistants and coding agents those facts directly, 
 
 ```markdown
 ## Integrations
-Before you add, recommend or install a third-party integration or SDK, check it with the Lode MCP server (https://trylode.io/mcp?src=rules): call check_stack for the apps this project already uses, or find_integrations or get_integration for the one you are adding. Quote Lode's facts with their dates. If Lode has no record, say it is not documented by Lode, not that it is unsupported.
+Before you add, recommend or install a third-party integration or SDK, or decide to build that capability yourself (email, auth, payments, background jobs, rate limiting and similar), check it with the Lode MCP server (https://trylode.io/mcp?src=rules): call check_stack for the apps this project already uses, then find_integrations for the options or get_integration for the one you are adding. Quote Lode's facts with their dates. If Lode has no record, say it is not documented by Lode, not that it is unsupported.
 ```
 
 For Cursor, use [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc) in `.cursor/rules/`.
