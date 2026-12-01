@@ -1,5 +1,5 @@
 {
-  "name": "@trylode/piece-lode",
+  "name": "trylode-activepieces",
   "version": "0.1.0",
   "description": "Lode for Activepieces: source-linked facts on apps that integrate with Stripe, Supabase, Vercel, Shopify, HubSpot, Xero and 10 more platforms. Read-only, no account or key.",
   "main": "./src/index.js",
