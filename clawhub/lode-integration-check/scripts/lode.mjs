@@ -49,6 +49,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync as fsWriteFileSync, existsSync, readdirSync, mkdirSync, lstatSync, realpathSync } from 'node:fs';
 import { join, resolve as resolvePath, relative as relativePath, isAbsolute as isAbsolutePath } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 const UA = process.env.LODE_UA || 'lode-skill/0.1 (+https://trylode.io/agents/)';
@@ -1334,9 +1335,9 @@ export async function main(argv) {
 }
 
 // Run only when this very file is the entry point (security review 01-12-2026: endsWith('lode.mjs') also matched trylode.mjs).
-const isEntry = await (async () => {
+const isEntry = (() => {
   if (!process.argv[1]) return false;
-  try { const { pathToFileURL } = await import('node:url'); const { realpathSync } = await import('node:fs'); return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href; } catch { return false; }
+  try { return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href; } catch { return false; }
 })();
 if (isEntry) {
   main(process.argv.slice(2)).then((t) => console.log(t)).catch((e) => { console.error(`Lode check failed: ${e.message}. Say that Lode could not be reached; do not guess the facts.`); process.exit(1); });

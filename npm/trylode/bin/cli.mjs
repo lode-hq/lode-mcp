@@ -34,7 +34,10 @@ else if (cmd === 'remove') args = ['init', '--remove', '--src', 'setup', ...flag
 if (!args) { console.log(USAGE); process.exit(cmd && !['help', '--help', '-h'].includes(cmd) ? 1 : 0); }
 try {
   const out = await main(args);
-  console.log(String(out));
+  const text = String(out);
+  console.log(text);
+  // A refusal (nothing changed because a file looked wrong) exits 2, so a script calling setup notices.
+  if (!/^(Done|Removed):|would (change|write) these files|already set up|Nothing to remove/.test(text)) process.exit(2);
 } catch (e) {
   console.error(`trylode: ${e.message}`);
   process.exit(1);
