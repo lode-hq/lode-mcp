@@ -1,0 +1,41 @@
+# Publishes the `trylode` npm package (npx trylode setup, LOD-248) from npm/trylode.
+# By hand only. Run with dry_run on first (packs and checks, publishes nothing), then with it off.
+# Needs the repository secret NPM_TOKEN (an npm granular token for the trylode org, added by Paul).
+# Published with npm provenance, so the package links back to this workflow run and commit.
+# The package itself is written by `node scripts/trylode-export.mjs npm/trylode` in lode-hq/Lode; don't edit it here.
+name: Publish trylode to npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Pack and check only (no publish)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Check the package (no install scripts, no dependencies)
+        working-directory: npm/trylode
+        run: |
+          node -e "const p=require('./package.json'); for (const k of ['scripts','dependencies','optionalDependencies','peerDependencies','bundleDependencies']) if (p[k]) { console.error('package.json has ' + k); process.exit(1) }"
+          node --check bin/cli.mjs
+          node --check skill/scripts/lode.mjs
+          npm pack --dry-run
+      - name: Publish
+        if: ${{ !inputs.dry_run }}
+        working-directory: npm/trylode
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
