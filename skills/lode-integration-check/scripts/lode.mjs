@@ -989,9 +989,17 @@ async function gateInit({ yes = false, remove = false, mode = 'warn', shared = f
 const LODE_URL = 'https://trylode.io/mcp';
 // LOD-226 (Paul approved init adding it, 30-11-2026): the rules line from trylode.io/agents (kept equal by a test).
 // The harness (LOD-228) measured it: with this line Claude Code checked Lode in 13 of 16 tasks, against 3 of 17 without.
-export const RULE = "Before you add, recommend or install a third-party integration or SDK, check it with the Lode MCP server (https://trylode.io/mcp?src=rules): call check_stack for the apps this project already uses, or find_integrations or get_integration for the one you are adding. Quote Lode's facts with their dates. If Lode has no record, say it is not documented by Lode, not that it is unsupported.";
-export const RULES_BLOCK = `<!-- lode:rules (added by lode init; node lode.mjs init --remove --yes takes it out) -->\n## Integrations\n${RULE}\n<!-- /lode:rules -->\n`;
-export const RULES_MDC = `---\ndescription: Check third-party integrations with Lode before adding them\nalwaysApply: true\n---\n${RULE}\n`;
+// The rules line init writes. v2 (Paul approved 01-12-2026) also fires when the agent would build the capability itself;
+// blocks and rule files written with v1 are still recognised, so they count as set up and init --remove still takes them out.
+export const RULE_V1 = "Before you add, recommend or install a third-party integration or SDK, check it with the Lode MCP server (https://trylode.io/mcp?src=rules): call check_stack for the apps this project already uses, or find_integrations or get_integration for the one you are adding. Quote Lode's facts with their dates. If Lode has no record, say it is not documented by Lode, not that it is unsupported.";
+export const RULE = "Before you add, recommend or install a third-party integration or SDK, or decide to build that capability yourself (email, auth, payments, background jobs, rate limiting and similar), check it with the Lode MCP server (https://trylode.io/mcp?src=rules): call check_stack for the apps this project already uses, then find_integrations for the options or get_integration for the one you are adding. Quote Lode's facts with their dates. If Lode has no record, say it is not documented by Lode, not that it is unsupported.";
+const rulesBlock = (rule) => `<!-- lode:rules (added by lode init; node lode.mjs init --remove --yes takes it out) -->\n## Integrations\n${rule}\n<!-- /lode:rules -->\n`;
+const rulesMdc = (rule) => `---\ndescription: Check third-party integrations with Lode before adding them\nalwaysApply: true\n---\n${rule}\n`;
+export const RULES_BLOCK = rulesBlock(RULE);
+export const RULES_MDC = rulesMdc(RULE);
+// Every block and rule file a released init has written, newest first.
+export const KNOWN_BLOCKS = [RULES_BLOCK, rulesBlock(RULE_V1)];
+export const KNOWN_MDCS = [RULES_MDC, rulesMdc(RULE_V1)];
 async function initCmd({ client = 'all', yes = false, remove = false, gate = false, gateMode = 'warn', gateShared = false, rules = true } = {}) {
   if (gate) return gateInit({ yes, remove, mode: gateMode, shared: gateShared });
   const fs = await import('node:fs'); const path = await import('node:path'); const url = await import('node:url'); const os = await import('node:os'); const crypto = await import('node:crypto');
@@ -1076,15 +1084,15 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       if (r.bad) { if (t.create || (() => { try { return !!fs.lstatSync(f); } catch { return false; } })()) refused.push(`${t.file}: ${r.bad}`); continue; }
       const text = r.text;
       if (t.kind === 'md') {
-        const block = text == null ? null : [crlf(RULES_BLOCK), RULES_BLOCK].find((b) => text.includes(b));
+        const block = text == null ? null : KNOWN_BLOCKS.flatMap((b) => [crlf(b), b]).find((b) => text.includes(b));
         const lookalike = text != null && !block && text.includes('<!-- lode:rules');
         if (lookalike) { refused.push(`${t.file}: has a lode:rules block that isn't the one lode init writes, so it was left alone.`); continue; }
         if (remove) { if (block) plan.push({ do: 'rules-remove', file: t.file, f, text, st: r.st, kind: 'md', block }); continue; }
         if (text == null && !t.create) continue;
-        if (text != null && (block || text.includes(RULE))) continue;
+        if (text != null && (block || text.includes(RULE) || text.includes(RULE_V1))) continue;
         plan.push({ do: 'rules-add', file: t.file, f, text, st: r.st, kind: 'md' });
       } else if (text == null) { if (!remove) plan.push({ do: 'rules-add', file: t.file, f, text, kind: 'mdc' }); }
-      else if (text === RULES_MDC || text === crlf(RULES_MDC)) { if (remove) plan.push({ do: 'rules-remove', file: t.file, f, text, st: r.st, kind: 'mdc' }); }
+      else if (KNOWN_MDCS.some((m) => text === m || text === crlf(m))) { if (remove) plan.push({ do: 'rules-remove', file: t.file, f, text, st: r.st, kind: 'mdc' }); }
       else refused.push(`${t.file}: isn't the rule file lode init writes, so it was left alone.`);
     }
   }
