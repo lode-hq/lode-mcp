@@ -1,0 +1,13 @@
+{
+  "name": "@trylode/piece-lode",
+  "version": "0.1.0",
+  "description": "Lode for Activepieces: source-linked facts on apps that integrate with Stripe, Supabase, Vercel, Shopify, HubSpot, Xero and 10 more platforms. Read-only, no account or key.",
+  "main": "./src/index.js",
+  "files": ["src/", "README.md", "PERMISSIONS.md", "LICENSE"],
+  "dependencies": { "@activepieces/pieces-framework": "0.32.0" },
+  "engines": { "node": ">=18" },
+  "license": "MIT",
+  "homepage": "https://trylode.io/agents/",
+  "repository": { "type": "git", "url": "git+https://github.com/lode-hq/lode-mcp.git", "directory": "npm/piece-lode" },
+  "keywords": ["activepieces", "piece", "lode", "mcp", "integrations", "agents"]
+}

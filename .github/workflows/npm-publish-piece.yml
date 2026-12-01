@@ -1,0 +1,42 @@
+# Publishes the Lode piece for Activepieces (`@trylode/piece-lode`, LOD-245) from npm/piece-lode.
+# By hand only. Run with dry_run on first (packs and checks, publishes nothing), then with it off.
+# Uses the same NPM_TOKEN as trylode (it must allow publishing new packages in the @trylode scope).
+# Published with npm provenance. The package is copied from packages/activepieces-lode in lode-hq/Lode; don't edit it here.
+name: Publish the Activepieces piece to npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Pack and check only (no publish)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Check the package (no install scripts; only the pinned Activepieces framework)
+        working-directory: npm/piece-lode
+        run: |
+          node -e "const p=require('./package.json'); for (const k of ['scripts','optionalDependencies','peerDependencies','bundleDependencies']) if (p[k]) { console.error('package.json has ' + k); process.exit(1) } const d=Object.keys(p.dependencies||{}); if (d.join()!=='@activepieces/pieces-framework' || !/^\d+\.\d+\.\d+$/.test(p.dependencies[d[0]])) { console.error('unexpected dependencies'); process.exit(1) }"
+          node --check src/index.js
+          npm install --ignore-scripts --no-audit --no-fund
+          node -e "const {lode}=require('./src/index.js'); const a=Object.keys(lode.actions()); if (a.join()!=='find_integrations,get_integration,compare_integrations,check_stack') { console.error(a); process.exit(1) }"
+          rm -rf node_modules package-lock.json
+          npm pack --dry-run
+      - name: Publish
+        if: ${{ !inputs.dry_run }}
+        working-directory: npm/piece-lode
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
