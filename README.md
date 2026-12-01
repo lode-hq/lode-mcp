@@ -27,7 +27,7 @@ Before you add, recommend or install a third-party integration or SDK, or decide
 
 For Cursor, use [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc) in `.cursor/rules/`.
 
-**Or do both in one go:** install the skill (`npx skills add lode-hq/lode-mcp`) and ask your agent to "set up Lode for this project". Its `init` command shows the change first and writes only when you agree; `init --remove` undoes it.
+**Or do it all in one command:** `npx trylode setup` adds the MCP server, the rules line and the skill to this project for Claude Code and Cursor. It shows the change first and writes only with `--yes`; `npx trylode remove --yes` undoes it ([what it reads and writes](npm/trylode/PERMISSIONS.md)).
 
 In any prompt you can also just add **check lode**, for example: "Add transactional email to this app. Check lode."
 
