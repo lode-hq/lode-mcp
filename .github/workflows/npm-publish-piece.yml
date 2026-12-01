@@ -1,6 +1,6 @@
-# Publishes the Lode piece for Activepieces (`@trylode/piece-lode`, LOD-245) from npm/piece-lode.
+# Publishes the Lode piece for Activepieces (`trylode-activepieces`, LOD-245) from npm/piece-lode.
 # By hand only. Run with dry_run on first (packs and checks, publishes nothing), then with it off.
-# Uses the same NPM_TOKEN as trylode (it must allow publishing new packages in the @trylode scope).
+# Uses the same NPM_TOKEN as trylode (it must allow publishing new packages on the account).
 # Published with npm provenance. The package is copied from packages/activepieces-lode in lode-hq/Lode; don't edit it here.
 name: Publish the Activepieces piece to npm
 

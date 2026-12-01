@@ -17,7 +17,7 @@ A fact Lode does not record means "not documented", not "not supported". Ranking
 
 ## Install
 
-In Activepieces: **Settings → My Pieces → Install Piece**, package `@trylode/piece-lode`.
+In Activepieces: **Settings → My Pieces → Install Piece**, package `trylode-activepieces`.
 
 ## Limits
 
