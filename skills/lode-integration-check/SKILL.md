@@ -145,6 +145,20 @@ add `--share` if they say yes. It sends, per platform, the file's random project
 integration, its Lode id, kept, dropped or swapped, the reason code and how many days since it was
 chosen. Nothing else from the file or the project.
 
+To hear about changes without re-checking by hand, the user can ask Lode to watch the kept integrations.
+Always ask first whether Lode may keep the list of these integrations (Lode ids only, under a fresh
+random watch code) until they stop the watch; only add `--share` if they say yes:
+
+```bash
+node scripts/lode.mjs watch --share          # start, or update the list after new choices
+node scripts/lode.mjs watch changes          # what changed in Lode for those records since the watch began
+node scripts/lode.mjs watch stop             # delete the watch at Lode
+```
+
+Lode makes a fresh random watch code. The secret token it returns is saved in `.lode/watch.json`
+(readable only by the user), and `.lode/` is added to an existing `.gitignore`; if there is none, tell the
+user to keep `.lode/` out of version control. Report changes as Lode's facts with their links, never as advice.
+
 ## Decision records
 
 When the user has decided on an integration and is working in their project, offer to write a short

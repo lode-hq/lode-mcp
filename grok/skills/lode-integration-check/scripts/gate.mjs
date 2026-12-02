@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Lode Gate (LOD-231): an opt-in Claude Code PreToolUse hook. Just before the agent installs a package on Lode's list
 // (gate-packages.json, from https://trylode.io/api/stack-signals.json), it adds Lode's facts to the agent's context.
-// Switched on only by `node lode.mjs init --gate --yes`; removed by `init --gate --remove --yes`. See PERMISSIONS.md.
+// Switched on only by a person's choice: `node lode.mjs init --gate --yes`, `npx trylode setup --gate --yes`, or installing
+// the `lode-gate` Claude Code plugin (LOD-262); each has its own remove. See PERMISSIONS.md.
 //
 // What it sends, only when an install names a package on Lode's list: those package names, the package manager,
 // Lode platform codes found from config file NAMES in the project (never their contents), the mode and a random
@@ -198,7 +199,9 @@ async function readStdin(max = 1024 * 1024) {
   return s;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+// Compared as real paths: a plugin or project folder under a symlink (macOS /tmp, /var) must still run (review 02-12-2026)
+const realArg = (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })();
+if (process.argv[1] && (fileURLToPath(import.meta.url) === path.resolve(process.argv[1]) || fileURLToPath(import.meta.url) === realArg)) {
   const mode = process.argv.includes('--mode') && process.argv[process.argv.indexOf('--mode') + 1] === 'ask' ? 'ask' : 'warn';
   (async () => {
     try {

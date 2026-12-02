@@ -1,0 +1,14 @@
+{
+  "name": "lode",
+  "version": "0.1.0",
+  "description": "Lode's MCP server and Integration Check skill: look up integration facts (what syncs, pricing, platform plans, regions, limits) before adding, recommending, or installing a third-party service.",
+  "author": {
+    "name": "Lode",
+    "email": "support@trylode.io",
+    "url": "https://trylode.io"
+  },
+  "homepage": "https://trylode.io/agents/",
+  "repository": "https://github.com/lode-hq/lode-mcp",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://trylode.io/privacy/"
+}

@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "lode": { "type": "http", "url": "https://trylode.io/mcp?src=claude" }
+  }
+}
