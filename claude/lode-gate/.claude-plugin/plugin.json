@@ -1,6 +1,6 @@
 {
   "name": "lode-gate",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Opt-in hook: injects Lode's facts (platform plan, regions, SDK deprecation, and security advisories) into the agent's context before installing a known package. Never blocks. Sends only package names and codes.",
   "author": {
     "name": "Lode",

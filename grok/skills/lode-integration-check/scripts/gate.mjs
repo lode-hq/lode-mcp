@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 const VERSION = '0.1';
 // Lode's own tests may point the hook at this machine; nothing else can change where it sends (security review 30-11-2026).
 const BASE = (() => { const u = process.env.LODE_GATE_URL || ''; return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(u) ? u : 'https://trylode.io'; })();
-const UA = /^lode-gate-test\b/.test(process.env.LODE_UA || '') ? process.env.LODE_UA : `lode-gate/${VERSION}`;
+const UA = /^lode-gate-test(\/[\w.-]+)?$/.test(process.env.LODE_UA || '') ? process.env.LODE_UA : `lode-gate/${VERSION}`;
 const BUDGET_MS = 1500;
 const MAX_CONTEXT = 1200;
 // Kept equal to GATE_WARNINGS in Lode's src/lib/gate.mjs (test)
@@ -125,8 +125,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // line that looks like a command or links anywhere but Lode and the package registries is dropped, not shown.
 const clean = (t, n = 300) => String(t ?? '').replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const OK_HOSTS = ['trylode.io', 'www.npmjs.com', 'pypi.org', 'osv.dev'];
-const looksSafe = (t) => !/[`$<>{}\\]|\|\s*\w|\b(curl|wget|bash|sh|sudo|rm|chmod|eval|exec|powershell|iex)\b/i.test(t)
-  && [...t.matchAll(/https?:\/\/([^/\s)]+)/g)].every((m) => OK_HOSTS.includes(m[1].toLowerCase()));
+// Security review 02-12-2026 (LOD-278, same rule as the failure hook): scheme case-insensitive; protocol-relative and
+// script links refused.
+const looksSafe = (t) => !/[`$<>{}\\]|\|\s*\w|\b(curl|wget|bash|sh|sudo|rm|chmod|eval|exec|powershell|iex)\b|(^|[\s(\[])\/\/|\b(javascript|vbscript):|\bdata:[a-z]+\/|\bfile:\/\//i.test(t)
+  && [...t.matchAll(/https?:\/\/([^/\s)\]]+)/gi)].every((m) => OK_HOSTS.includes(m[1].toLowerCase()));
 
 // A random code per Claude Code session, kept in the temp folder under a hash of the session id, so Lode can link
 // the checks of one session without ever receiving the session id.
