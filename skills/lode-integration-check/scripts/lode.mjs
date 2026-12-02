@@ -918,6 +918,18 @@ function gateLossless(text) {
 // 02-12-2026: never a bare line the user may own) and deletes the file only if nothing else is in it and it made it.
 const GATE_IGNORE_LINE = 'settings.local.json';
 const GATE_IGNORE_BLOCK = `# Lode Gate: keep this person's hook out of git (added by lode init --gate)\n${GATE_IGNORE_LINE}\n`;
+// A file git already tracks is committed whatever .gitignore says, so a hook added to it would reach everyone.
+// Read .git/index directly (git is never run): true when an entry's path is exactly `rel`. The entry's path is
+// preceded by its flags, whose low 12 bits are the path length, so a longer path ending the same way never matches.
+// Index v4 compresses paths and may not match; then this says false (re-check 02-12-2026, low impact).
+function gateTracked(fs, indexFile, rel) {
+  let st; try { st = fs.lstatSync(indexFile); } catch { return false; }
+  if (!st.isFile() || st.size > 256 * 1024 * 1024) return false;
+  let fd, buf; try { fd = fs.openSync(indexFile, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)); if (!fs.fstatSync(fd).isFile()) return false; buf = fs.readFileSync(fd); } catch { return false; } finally { if (fd !== undefined) fs.closeSync(fd); }
+  const needle = Buffer.from(`${rel}\0`), len = needle.length - 1;
+  for (let i = buf.indexOf(needle, 12); i >= 0; i = buf.indexOf(needle, i + 1)) if (i >= 2 && buf[i - 1] === (len & 0xff) && (buf[i - 2] & 0x0f) === ((len >> 8) & 0x0f)) return true;
+  return false;
+}
 const gateIsHook = (h) => JSON.stringify(h) === JSON.stringify(GATE_HOOK('warn')) || JSON.stringify(h) === JSON.stringify(GATE_HOOK('ask'));
 // By default the hook goes in .claude/settings.local.json (this person only, not committed), so nobody who clones
 // the project sends anything without choosing to; --shared puts it in .claude/settings.json for the whole team.
@@ -982,7 +994,10 @@ async function gateInit({ yes = false, remove = false, mode = 'warn', shared = f
   if (!remove && settingsRel === ALLOWED_SETTINGS[0]) {
     const ir = gateReadText(fs, ignoreFile);
     if (ir.bad) return `${ignoreRel}: ${ir.bad} Nothing was written.`;
-    let git = false; for (let d = cwd; ; d = path.dirname(d)) { if (fs.existsSync(path.join(d, '.git'))) { git = true; break; } if (d === path.dirname(d)) break; }
+    let git = false, gitRoot = null; for (let d = cwd; ; d = path.dirname(d)) { if (fs.existsSync(path.join(d, '.git'))) { git = true; gitRoot = d; break; } if (d === path.dirname(d)) break; }
+    const inRepo = gitRoot ? path.relative(gitRoot, settingsFile).split(path.sep).join('/') : null;
+    if (gitRoot && gateTracked(fs, path.join(gitRoot, '.git', 'index'), inRepo))
+      return `${settingsRel} is already committed to git, so a hook added there would reach everyone who clones the project. To have Gate only for you, untrack it first (git rm --cached ${inRepo}). Nothing was written.`;
     const t = (ir.text ?? '').replace(/\r\n/g, '\n');
     ign = { text: ir.text, need: git && !t.endsWith(GATE_IGNORE_BLOCK) };
   }
