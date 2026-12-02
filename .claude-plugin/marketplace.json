@@ -17,6 +17,11 @@
       "name": "lode-gate",
       "source": "./claude/lode-gate",
       "description": "Opt-in hook: injects Lode's facts (platform plan, regions, SDK deprecation, and security advisories) into the agent's context before installing a known package. Never blocks. Sends only package names and codes."
+    },
+    {
+      "name": "lode-triage",
+      "source": "./claude/lode-triage",
+      "description": "Opt-in hook: when a shell command fails with an integration error it recognises, adds Lode's facts about that failure to the agent's context. Never blocks. Sends only the app, platform and a failure code."
     }
   ]
 }
