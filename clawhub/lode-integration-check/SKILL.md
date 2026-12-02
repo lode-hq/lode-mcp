@@ -1,6 +1,6 @@
 ---
 name: lode-integration-check
-description: 'Verified, source-linked facts about how two software products work together, from Lode (trylode.io). Use before recommending, comparing, connecting or installing an app or integration on Xero, QuickBooks Online, HubSpot, Shopify, Stripe, Supabase, Vercel, Netlify, n8n, Lovable, Replit, Linear, GitHub, LangChain, Cursor or Cloudflare—for example "connect Shopify to Xero", "which Xero app syncs purchase orders", "add auth to my Supabase project", "use Clerk with Supabase", "vercel integration add" or "sync Stripe payouts to QuickBooks". Also use when adding a database, Postgres, Redis, auth, email or other service to a Vercel, Netlify or Supabase project through its marketplace. Answers what syncs and in which direction, price, the platform plan needed, regions, known limitations and who built the integration, each with its source and date. Also checks whether apps already connected to one platform write the same data into it ("A2X and Synder on Xero: do they overlap?"), reads a project''s `package.json`, `requirements.txt` or config files to report what Lode documents about its stack (plan needed, overlaps, function run-time limits), writes an integration decision record (ADR) when the user picks an integration, and explains from sourced facts why an integration fails (auth, plan, rate or run-time limits, webhooks, outages). Default outbound: the app and platform names looked up, fixed Lode codes and Lode ids; error text, logs and code stay local. Gated outbound: do not pass `--share` unless the user agrees to send choices, outcomes and stack codes. Local writes: `init` updates the project''s agent config (plus a Claude Code hook with `--gate`) only when run with `--yes`; `chose` and `adr` write to `lode-integrations.json` (`adr` also writes to `docs/adr/`).'
+description: 'Use before you add, recommend, compare, connect or install a third-party service, SDK or integration, or decide to build that capability yourself (auth, email, payments, database, background jobs, rate limiting), on Xero, QuickBooks Online, HubSpot, Shopify, Stripe, Supabase, Vercel, Netlify, n8n, Lovable, Replit, Linear, GitHub, LangChain, Cursor or Cloudflare. Also use to ask if two products work together, or when an integration fails. Examples: "add auth to my Supabase app", "which Xero app syncs purchase orders", "Stripe payouts stopped reaching QuickBooks". Returns Lode''s facts, each with its source link and last-verified date: what syncs and which way, price by currency, platform plan, regions, limits, who built it; also checks a project''s stack and overlaps. Sends Lode only what you look up (app, platform, needs, region) and fixed codes, never errors, logs or code; choices only with --share after the user agrees. Writes: init only with --yes; chose and adr save to lode-integrations.json and docs/adr/.'
 metadata:
   openclaw:
     requires:
@@ -166,6 +166,20 @@ keep, anonymously, whether these integrations are still in use, to learn which i
 add `--share` if they say yes. It sends, per platform, the file's random project code and, for each
 integration, its Lode id, kept, dropped or swapped, the reason code and how many days since it was
 chosen. Nothing else from the file or the project.
+
+To hear about changes without re-checking by hand, the user can ask Lode to watch the kept integrations.
+Always ask first whether Lode may keep the list of these integrations (Lode ids only, under a fresh
+random watch code) until they stop the watch; only add `--share` if they say yes:
+
+```bash
+node scripts/lode.mjs watch --share          # start, or update the list after new choices
+node scripts/lode.mjs watch changes          # what changed in Lode for those records since the watch began
+node scripts/lode.mjs watch stop             # delete the watch at Lode
+```
+
+Lode makes a fresh random watch code. The secret token it returns is saved in `.lode/watch.json`
+(readable only by the user), and `.lode/` is added to an existing `.gitignore`; if there is none, tell the
+user to keep `.lode/` out of version control. Report changes as Lode's facts with their links, never as advice.
 
 ## Decision records
 
