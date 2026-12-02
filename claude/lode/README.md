@@ -9,6 +9,6 @@ claude plugin marketplace add lode-hq/lode-mcp
 claude plugin install lode@lode
 ```
 
-It sends nothing until Claude uses it. The read tools send only the search itself; the feedback tools and the skill's `--share` options are used only when you agree. See `skills/lode-integration-check/PERMISSIONS.md` and https://trylode.io/privacy/.
+Claude Code connects to Lode's server when a session starts, to list its tools. Lode receives a search only when Claude makes one, and the read tools send only the search itself; the feedback tools and the skill's `--share` options are used only when you agree. See `skills/lode-integration-check/PERMISSIONS.md` and https://trylode.io/privacy/.
 
 Optional: `lode-gate@lode` adds Lode's facts to Claude's context just before it installs a package Lode knows. This plugin doesn't switch that on; install `lode-gate` for it. (The skill can also switch it on for one project with `node lode.mjs init --gate`, and only shows the change and asks before it does.)

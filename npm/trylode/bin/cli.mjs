@@ -12,15 +12,16 @@ const USAGE = `Usage:
         .mcp.json and .cursor/mcp.json: one "lode" server entry (other entries unchanged)
         CLAUDE.md, AGENTS.md (only if present), .cursor/rules/lode.mdc: the Lode rules line
         .claude/skills/lode-integration-check/: the Lode Integration Check skill
-      --gate also switches on Lode Gate for you in Claude Code (.claude/settings.local.json): just before
-        the agent installs a package Lode knows, Lode's facts are added to its context. It never blocks.
+      --gate  Also enables Lode Gate for Claude Code in .claude/settings.local.json (user-local, not shared).
+              Injects Lode's facts into the agent's context before installing a known package; never blocks.
   npx trylode remove [--yes] [--gate]
-      Takes out only what setup (or the skill's init) added. With --gate, only Lode Gate.
+      Takes out only what setup (or the skill's init) added.
+      --gate  Removes only Lode Gate (leaves the rest of your Lode setup intact).
 
 Setup and remove send nothing to Lode. What Lode Gate sends when it runs: PERMISSIONS.md. More: https://trylode.io/agents/`;
 
-// LOD-262 draft wording (not released until Paul approves it): the one line setup adds when Gate is not on.
-const GATE_OFFER = 'Optional, for Claude Code: Lode Gate adds Lode\'s facts to the agent\'s context just before it installs a package Lode knows (it never blocks an install). Add it with: npx trylode setup --gate --yes';
+// LOD-262 (Paul's wording, 02-12-2026): the one line setup adds when Gate is not on.
+const GATE_OFFER = 'Optional for Claude Code: Lode Gate adds Lode\'s facts to your agent\'s context before installing a known package (never blocks). Enable with: npx trylode setup --gate --yes';
 
 const argv = process.argv.slice(2);
 const cmd = argv[0];
