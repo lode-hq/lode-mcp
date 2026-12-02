@@ -911,10 +911,13 @@ function gateLossless(text) {
   const count = (v) => (v && typeof v === 'object' ? (Array.isArray(v) ? v.reduce((a, x) => a + count(x), 0) : Object.entries(v).reduce((a, [, x]) => a + 1 + count(x), 0)) : 0);
   return keyCount === count(JSON.parse(text));
 }
-// .claude/settings.local.json is only kept out of git when Claude Code itself created it, so in a git project gateInit
-// makes sure it is ignored (one line in .claude/.gitignore, recorded so --remove takes out exactly that line).
+// .claude/settings.local.json is only kept out of git when Claude Code itself created it, so inside a git work tree
+// (found by walking up, so monorepo folders count; git itself is never run, since a project's git config can run
+// commands) gateInit appends its own block to .claude/.gitignore. That is the deepest ignore file for the hook file and
+// the block comes last, so it wins over any earlier rule. --remove takes out only that exact block (re-check
+// 02-12-2026: never a bare line the user may own) and deletes the file only if nothing else is in it and it made it.
 const GATE_IGNORE_LINE = 'settings.local.json';
-const GATE_IGNORED_BY = { claude: ['settings.local.json', '/settings.local.json', '*.local.json'], root: ['.claude/settings.local.json', '/.claude/settings.local.json', '.claude/', '/.claude/', '.claude', '/.claude', 'settings.local.json', '*.local.json'] };
+const GATE_IGNORE_BLOCK = `# Lode Gate: keep this person's hook out of git (added by lode init --gate)\n${GATE_IGNORE_LINE}\n`;
 const gateIsHook = (h) => JSON.stringify(h) === JSON.stringify(GATE_HOOK('warn')) || JSON.stringify(h) === JSON.stringify(GATE_HOOK('ask'));
 // By default the hook goes in .claude/settings.local.json (this person only, not committed), so nobody who clones
 // the project sends anything without choosing to; --shared puts it in .claude/settings.json for the whole team.
@@ -979,10 +982,9 @@ async function gateInit({ yes = false, remove = false, mode = 'warn', shared = f
   if (!remove && settingsRel === ALLOWED_SETTINGS[0]) {
     const ir = gateReadText(fs, ignoreFile);
     if (ir.bad) return `${ignoreRel}: ${ir.bad} Nothing was written.`;
-    const rr = gateReadText(fs, path.join(cwd, '.gitignore'));
-    const has = (t, list) => (t ?? '').split(/\r?\n/).map((l) => l.trim()).some((l) => list.includes(l));
-    const already = has(ir.text, GATE_IGNORED_BY.claude) || (!rr.bad && has(rr.text, GATE_IGNORED_BY.root));
-    ign = { text: ir.text, need: fs.existsSync(path.join(cwd, '.git')) && !already };
+    let git = false; for (let d = cwd; ; d = path.dirname(d)) { if (fs.existsSync(path.join(d, '.git'))) { git = true; break; } if (d === path.dirname(d)) break; }
+    const t = (ir.text ?? '').replace(/\r\n/g, '\n');
+    ign = { text: ir.text, need: git && !t.endsWith(GATE_IGNORE_BLOCK) };
   }
   const ignOurs = marker.gate?.ignore;
   const lines = [];
@@ -990,13 +992,13 @@ async function gateInit({ yes = false, remove = false, mode = 'warn', shared = f
     if (present < 0 && !Object.keys(marker.gate_files ?? {}).length && !ignOurs) return 'Lode Gate is not set up here by lode init. Nothing to remove.';
     if (present >= 0) lines.push(`  ${settingsRel}: remove the Lode Gate hook entry (other settings unchanged)${ours?.created ? '; delete the file if nothing else is left in it' : ''}`);
     if (Object.keys(marker.gate_files ?? {}).length) lines.push(`  ${skillRel}/: delete the Gate files lode init copied, if unchanged`);
-    if (ignOurs) lines.push(`  ${ignoreRel}: remove the ${GATE_IGNORE_LINE} line lode init added${ignOurs.created ? '; delete the file if nothing else is left in it' : ''}`);
+    if (ignOurs) lines.push(`  ${ignoreRel}: remove the two lines lode init added, if they are still there${ignOurs.created ? '; delete the file if nothing else is left in it' : ''}`);
   } else {
     if (present >= 0) return `Lode Gate is already on in this project. Turn it off with: ${gateCmd(true)}`;
     lines.push(`  ${settingsRel}: ${text == null ? 'create it with' : 'add'} one PreToolUse hook entry that runs Lode Gate on shell commands${mode === 'ask' ? ' in ask mode (a warning sends the install to the permission prompt)' : ' (it adds facts; it never blocks)'}${text == null ? '' : ' (other settings unchanged)'}${shared ? '; this file is shared, so everyone who opens the project with Claude Code gets Gate' : '; only for you (kept out of git)'}`);
     const missing = GATE_FILES.filter((f) => !fs.existsSync(path.join(skillDst, f)));
     if (missing.length && path.resolve(skillSrc) !== path.resolve(skillDst)) lines.push(`  ${skillRel}/: copy ${missing.join(', ')} (no dependencies, nothing runs on install)`);
-    if (ign?.need) lines.push(`  ${ignoreRel}: ${ign.text == null ? 'create it with' : 'add'} one line, ${GATE_IGNORE_LINE}, so git never picks up this hook for teammates`);
+    if (ign?.need) lines.push(`  ${ignoreRel}: ${ign.text == null ? 'create it with' : 'add at the end'} two lines (a comment and ${GATE_IGNORE_LINE}), so git never picks up this hook for teammates`);
     lines.push(`  ${markerRel}: a small note of what lode init added, so --remove undoes only that`);
   }
   const what = 'Gate sends Lode a request only when the agent installs a package on Lode\'s list: those package names, the package manager, platform codes from config file names, the mode and a random session code. Never the command, versions, paths or file contents. See PERMISSIONS.md.';
@@ -1018,9 +1020,9 @@ async function gateInit({ yes = false, remove = false, mode = 'warn', shared = f
     for (const d of [path.join(skillDst, 'scripts'), skillDst, path.dirname(skillDst)]) { try { if (!fs.lstatSync(d).isSymbolicLink() && !fs.readdirSync(d).length) fs.rmdirSync(d); } catch { /* not empty */ } }
     if (ignOurs) {
       const ir = gateReadText(fs, ignoreFile);
-      const ls = ir.text != null ? ir.text.split('\n') : [];
-      const i = ls.lastIndexOf(GATE_IGNORE_LINE);
-      if (i >= 0) { ls.splice(i, 1); const rest = ls.join('\n'); if (ignOurs.created && !rest.trim()) fs.rmSync(ignoreFile); else fs.writeFileSync(ignoreFile, rest); }
+      const t = ir.text ?? '';
+      const i = t.lastIndexOf(GATE_IGNORE_BLOCK);
+      if (!ir.bad && i >= 0 && (i === 0 || t[i - 1] === '\n')) { const rest = t.slice(0, i) + t.slice(i + GATE_IGNORE_BLOCK.length); if (ignOurs.created && rest === '') fs.rmSync(ignoreFile); else fs.writeFileSync(ignoreFile, rest); }
     }
     delete marker.gate; delete marker.gate_files;
   } else {
@@ -1034,7 +1036,7 @@ async function gateInit({ yes = false, remove = false, mode = 'warn', shared = f
     marker.gate = { file: settingsRel, created: text == null, entry };
     if (ign?.need) {
       const t = ign.text ?? '';
-      fs.writeFileSync(ignoreFile, `${t}${t && !t.endsWith('\n') ? '\n' : ''}${GATE_IGNORE_LINE}\n`);
+      fs.writeFileSync(ignoreFile, `${t}${t && !t.endsWith('\n') ? '\n' : ''}${GATE_IGNORE_BLOCK}`);
       marker.gate.ignore = { line: GATE_IGNORE_LINE, created: ign.text == null };
     }
     marker.gate_files = marker.gate_files ?? {};

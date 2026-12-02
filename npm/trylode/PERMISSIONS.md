@@ -16,7 +16,7 @@
 ### Only with `--gate` (Lode Gate, Claude Code only, off unless you add it)
 
 - `.claude/settings.local.json`: one `PreToolUse` hook entry that runs `.claude/skills/lode-integration-check/scripts/gate.mjs` before shell commands. This file is yours only, so nobody who clones the project gets Gate without choosing it. Setup never writes the shared `.claude/settings.json`.
-- `.claude/.gitignore` (only in a git project where `settings.local.json` isn't already ignored): one line, `settings.local.json`, so git never picks up the hook. `remove` takes that line out again.
+- `.claude/.gitignore` (only inside a git repository): two lines at the end, a comment and `settings.local.json`, so git never picks up the hook. `remove` takes out exactly those two lines, never a line you wrote.
 - `.claude/skills/lode-integration-check/scripts/gate.mjs` and `gate-packages.json`: the hook and Lode's list of package names it looks for.
 
 If a `gate.mjs` or `gate-packages.json` that differs from this package's copy is already in the project, setup refuses (exit 2) rather than point the hook at it.
