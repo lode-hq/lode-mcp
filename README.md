@@ -166,7 +166,7 @@ Or copy [`skills/lode-integration-check/`](skills/lode-integration-check/) into 
 | [`agents/chatgpt.md`](agents/chatgpt.md) | Text for ChatGPT custom instructions or a project |
 | [`plugin.json`](plugin.json) + [`mcp.json`](mcp.json) | [Agent Plugins](https://agent-plugins.org) package (MCP server plus the skill): ChatGPT, Codex, Cursor, VS Code |
 | [`.cursor-plugin/plugin.json`](.cursor-plugin/plugin.json) | Cursor plugin: the MCP server, the Cursor rule and the skill |
-| [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | Claude Code plugins: `lode` (the MCP server and the skill) and, optional, `lode-gate` (adds Lode's facts to Claude's context just before it installs a package Lode knows). `claude plugin marketplace add lode-hq/lode-mcp`, then `claude plugin install lode@lode` |
+| [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | Claude Code plugins: `lode` (the MCP server and the skill) and optional `lode-gate` (adds Lode's facts to Claude's context just before it installs a package Lode knows). `claude plugin marketplace add lode-hq/lode-mcp`, then `claude plugin install lode@lode` |
 | [`llms-install.md`](llms-install.md) | Setup notes for agents installing Lode (Cline) |
 
 ## Also available
