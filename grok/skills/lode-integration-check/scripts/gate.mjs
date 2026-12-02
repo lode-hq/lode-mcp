@@ -199,7 +199,9 @@ async function readStdin(max = 1024 * 1024) {
   return s;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+// Compared as real paths: a plugin or project folder under a symlink (macOS /tmp, /var) must still run (review 02-12-2026)
+const realArg = (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })();
+if (process.argv[1] && (fileURLToPath(import.meta.url) === path.resolve(process.argv[1]) || fileURLToPath(import.meta.url) === realArg)) {
   const mode = process.argv.includes('--mode') && process.argv[process.argv.indexOf('--mode') + 1] === 'ask' ? 'ask' : 'warn';
   (async () => {
     try {
