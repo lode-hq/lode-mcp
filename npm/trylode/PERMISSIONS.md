@@ -13,14 +13,23 @@
 
 `--no-rules` leaves the rules line out. `--client claude` or `--client cursor` writes for one client only.
 
+### Only with `--gate` (Lode Gate, Claude Code only, off unless you add it)
+
+- `.claude/settings.local.json`: one `PreToolUse` hook entry that runs `.claude/skills/lode-integration-check/scripts/gate.mjs` before shell commands. This file is yours only: Claude Code keeps it out of git, so nobody who clones the project gets Gate without choosing it. Setup never writes the shared `.claude/settings.json`.
+- `.claude/skills/lode-integration-check/scripts/gate.mjs` and `gate-packages.json`: the hook and Lode's list of package names it looks for.
+
+If a `gate.mjs` or `gate-packages.json` that differs from this package's copy is already in the project, setup refuses (exit 2) rather than point the hook at it.
+
 ## Reads
 
 Only the files above, to see what is already there. It never follows links, never edits a file it can't parse or couldn't write back exactly (a repeated key, or a number JSON can't keep exactly), and refuses files that are links, hard links, larger than 1 MB or not plain UTF-8.
 
 ## Sends
 
-Nothing. Setup and remove make no network requests. The `?src=setup` code in the server address only tells Lode, when your agent later connects, that the connection came from this command. The skill it copies sends requests to Lode only when your agent uses it; what it sends is in `skill/PERMISSIONS.md`.
+Setup and remove make no network requests. The `?src=setup` code in the server address only tells Lode, when your agent later connects, that the connection came from this command. The skill it copies sends requests to Lode only when your agent uses it; what it sends is in `skill/PERMISSIONS.md`.
+
+**Lode Gate, if you add it,** runs on your machine before each shell command the agent runs in Claude Code. It sends a request to Lode (`POST https://trylode.io/v1/gate`, 1.5 second limit) only when the command installs a package on Lode's list: those package names, the package manager, Lode platform codes worked out from config file names (never their contents), the mode and a random code for the Claude Code session. Never the command, versions, paths, file contents or the session id. Lode's answer is added to the agent's context as facts; Gate never blocks an install, and if Lode is slow or offline nothing changes. Set `LODE_GATE_LOG=0` to get the facts with nothing kept by Lode. Full detail: `skill/PERMISSIONS.md`.
 
 ## Removes
 
-`npx trylode remove --yes` takes out only the entries, blocks, rule file and skill copy that setup added, and deletes a file only when nothing else is left in it.
+`npx trylode remove --yes` takes out only the entries, blocks, rule file, skill copy and Gate hook that setup added, and deletes a file only when nothing else is left in it. `npx trylode remove --gate --yes` takes out only Lode Gate.

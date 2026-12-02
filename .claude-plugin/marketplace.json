@@ -1,0 +1,17 @@
+{
+  "name": "lode",
+  "owner": { "name": "Lode", "email": "support@trylode.io" },
+  "metadata": { "description": "Lode's Claude Code plugins: source-linked integration facts before your agent adds a third-party service." },
+  "plugins": [
+    {
+      "name": "lode",
+      "source": "./claude/lode",
+      "description": "Lode's MCP server and the Integration Check skill: check integration facts (what syncs, prices, platform plans, regions, limits) before adding, recommending or installing a third-party service. Sends nothing until your agent uses it."
+    },
+    {
+      "name": "lode-gate",
+      "source": "./claude/lode-gate",
+      "description": "Opt-in hook: just before the agent installs a package Lode knows, adds Lode's facts (platform plan, regions, SDK deprecation and advisories) to its context. Never blocks. Sends package names and codes only."
+    }
+  ]
+}

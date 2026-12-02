@@ -1,0 +1,14 @@
+{
+  "name": "lode-gate",
+  "version": "0.1.0",
+  "description": "Opt-in hook: just before the agent installs a package Lode knows, adds Lode's facts (platform plan, regions, SDK deprecation and advisories) to its context. Never blocks. Sends package names and codes only.",
+  "author": {
+    "name": "Lode",
+    "email": "support@trylode.io",
+    "url": "https://trylode.io"
+  },
+  "homepage": "https://trylode.io/agents/",
+  "repository": "https://github.com/lode-hq/lode-mcp",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://trylode.io/privacy/"
+}

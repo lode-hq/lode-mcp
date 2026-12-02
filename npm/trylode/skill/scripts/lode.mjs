@@ -23,6 +23,8 @@
 //   node lode.mjs stack [--framework f] [--share]   what Lode documents about the apps and platforms this project's manifests name
 //   node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o] [--outcome fixed|switched|gave-up] [--switched-to <app>] [--share]
 //                                             why an integration fails: Lode's sourced facts for that kind of failure
+//   node lode.mjs watch [--share] [--project-code]   ask Lode to watch the kept integrations in lode-integrations.json (only with --share)
+//   node lode.mjs watch changes [--since d]   what changed in Lode for the watched integrations; watch stop deletes the watch
 //   node lode.mjs init [--client claude|cursor|all] [--yes] [--remove]
 //                                             add Lode to this project so every teammate and sub-agent has it (shows the files first)
 //
@@ -47,7 +49,7 @@
 // copies this skill into .claude/skills/, after showing the files and only with --yes; it sends nothing to Lode.
 // Nothing else from your project, prompt or machine is sent; no free text. https://trylode.io/privacy/
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync as fsWriteFileSync, existsSync, readdirSync, mkdirSync, lstatSync, realpathSync } from 'node:fs';
+import { readFileSync, writeFileSync as fsWriteFileSync, existsSync, readdirSync, mkdirSync, lstatSync, realpathSync, openSync, fstatSync, closeSync, constants as fsConstants } from 'node:fs';
 import { join, resolve as resolvePath, relative as relativePath, isAbsolute as isAbsolutePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -891,7 +893,9 @@ export const GATE_HOOK = (mode) => ({ matcher: 'Bash|PowerShell', hooks: [{ type
 const GATE_FILES_LIST = ['SKILL.md', 'PERMISSIONS.md', 'scripts/lode.mjs', 'scripts/gate.mjs', 'scripts/gate-packages.json'];
 // By default the hook goes in .claude/settings.local.json (this person only, not committed), so nobody who clones
 // the project sends anything without choosing to; --shared puts it in .claude/settings.json for the whole team.
-async function gateInit({ yes = false, remove = false, mode = 'warn', shared = false } = {}) {
+async function gateInit({ yes = false, remove = false, mode = 'warn', shared = false, src = null } = {}) {
+  // Through npx trylode (LOD-262) the user has no lode.mjs, so every command shown is trylode's own.
+  const gateCmd = (rm) => (src === 'setup' ? `npx trylode ${rm ? 'remove' : 'setup'} --gate --yes` : `node lode.mjs init --gate${rm ? ' --remove' : ''} --yes`);
   const fs = await import('node:fs'); const path = await import('node:path'); const url = await import('node:url'); const os = await import('node:os'); const crypto = await import('node:crypto');
   const cwd = fs.realpathSync(process.cwd());
   if (cwd === path.parse(cwd).root || cwd === fs.realpathSync(os.homedir())) return 'lode init --gate only runs inside a project folder, not your home folder or the root. Nothing was written.';
@@ -935,14 +939,14 @@ async function gateInit({ yes = false, remove = false, mode = 'warn', shared = f
     if (present >= 0) lines.push(`  ${settingsRel}: remove the Lode Gate hook entry (other settings unchanged)${ours?.created ? '; delete the file if nothing else is left in it' : ''}`);
     if (Object.keys(marker.gate_files ?? {}).length) lines.push(`  ${skillRel}/: delete the Gate files lode init copied, if unchanged`);
   } else {
-    if (present >= 0) return 'Lode Gate is already on in this project. Turn it off with: node lode.mjs init --gate --remove --yes';
+    if (present >= 0) return `Lode Gate is already on in this project. Turn it off with: ${gateCmd(true)}`;
     lines.push(`  ${settingsRel}: ${text == null ? 'create it with' : 'add'} one PreToolUse hook entry that runs Lode Gate on shell commands${mode === 'ask' ? ' in ask mode (a warning sends the install to the permission prompt)' : ' (it adds facts; it never blocks)'}${text == null ? '' : ' (other settings unchanged)'}${shared ? '; this file is shared, so everyone who opens the project with Claude Code gets Gate' : '; only for you (Claude Code keeps this file out of git)'}`);
     const missing = GATE_FILES.filter((f) => !fs.existsSync(path.join(skillDst, f)));
     if (missing.length && path.resolve(skillSrc) !== path.resolve(skillDst)) lines.push(`  ${skillRel}/: copy ${missing.join(', ')} (no dependencies, nothing runs on install)`);
     lines.push(`  ${markerRel}: a small note of what lode init added, so --remove undoes only that`);
   }
   const what = 'Gate sends Lode a request only when the agent installs a package on Lode\'s list: those package names, the package manager, platform codes from config file names, the mode and a random session code. Never the command, versions, paths or file contents. See PERMISSIONS.md.';
-  if (!yes) return `lode init --gate would ${remove ? 'change' : 'write'} these files in ${cwd}:\n${lines.join('\n')}\n${remove ? '' : `${what}\n`}Nothing has been written. If the user agrees, run: node lode.mjs init --gate${remove ? ' --remove' : ''}${!remove && mode === 'ask' ? ' --mode ask' : ''}${!remove && shared ? ' --shared' : ''} --yes`;
+  if (!yes) return `lode init --gate would ${remove ? 'change' : 'write'} these files in ${cwd}:\n${lines.join('\n')}\n${remove ? '' : `${what}\n`}Nothing has been written. If the user agrees, run: ${src === 'setup' ? gateCmd(remove) : `node lode.mjs init --gate${remove ? ' --remove' : ''}${!remove && mode === 'ask' ? ' --mode ask' : ''}${!remove && shared ? ' --shared' : ''} --yes`}`;
   if (remove) {
     if (present >= 0) {
       const next = { ...cur, hooks: { ...cur.hooks, PreToolUse: pre.filter((_, i) => i !== present) } };
@@ -981,7 +985,7 @@ async function gateInit({ yes = false, remove = false, mode = 'warn', shared = f
   const keep = (marker.added ?? []).length || Object.keys(marker.skill_files ?? {}).length || marker.gate;
   if (keep) { fs.mkdirSync(path.dirname(markerFile), { recursive: true }); fs.writeFileSync(markerFile, JSON.stringify(marker, null, 2) + '\n'); }
   else { try { fs.rmSync(markerFile); } catch { /* none */ } }
-  return `${remove ? 'Removed' : 'Done'}:\n${lines.join('\n')}\n${remove ? '' : 'Lode Gate is on for this project from the next Claude Code session. Turn it off with: node lode.mjs init --gate --remove --yes\n'}Nothing was sent to Lode.`;
+  return `${remove ? 'Removed' : 'Done'}:\n${lines.join('\n')}\n${remove ? '' : `Lode Gate is on for this project from the next Claude Code session. Turn it off with: ${gateCmd(true)}\n`}Nothing was sent to Lode.`;
 }
 
 // lode init (Paul approved 27-11-2026): put Lode in the project's own config so teammates and sub-agents have it.
@@ -1009,7 +1013,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   // The command the user or agent should run next: npx trylode's own when called through it (security review
   // 01-12-2026: a project has no lode.mjs, so pointing an agent at it failed or wrote the untagged address).
   const runCmd = (rm) => (src === 'setup' ? `npx trylode ${rm ? 'remove' : 'setup'}` : `node lode.mjs init${rm ? ' --remove' : ''}`);
-  if (gate) return gateInit({ yes, remove, mode: gateMode, shared: gateShared });
+  if (gate) return gateInit({ yes, remove, mode: gateMode, shared: gateShared, src });
   const fs = await import('node:fs'); const path = await import('node:path'); const url = await import('node:url'); const os = await import('node:os'); const crypto = await import('node:crypto');
   const cwd = fs.realpathSync(process.cwd());
   // Only inside a project: never the home folder or the root, and only where a project marker exists (security review 27-11-2026)
@@ -1236,6 +1240,125 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   return `${remove ? 'Removed' : 'Done'}:\n${lines.join('\n')}${refusedText}${failed.length ? `\nFailed:\n${failed.join('\n')}` : ''}\n${remove ? '' : 'Commit these files so teammates and sub-agents in this project have Lode. Undo with: ' + runCmd(true) + ' --yes\n'}Nothing was sent to Lode.`;
 }
 
+// D93 stack watch (LOD-239). `watch --share` asks Lode to watch the integrations kept in lode-integrations.json under a
+// fresh random watch code (the file's own project code only with --project-code, an explicit opt-in: that code can
+// appear in committed decision records). Lode returns a secret watch token once; it is kept in .lode/watch.json (mode
+// 0600), and `.lode/` is added to an existing .gitignore (one appended line; a missing .gitignore is never created).
+// `watch changes` reads what changed in Lode for exactly those records since the watch began; `watch stop` deletes the
+// watch at Lode and the local token file. Nothing is sent without --share, except `changes` and `stop`, which send only
+// the code and the token. Every file read here is untrusted input: links, non-regular or oversized files and anything
+// not in the expected shape are refused, never followed.
+export const WATCH_DIR = '.lode';
+export const WATCH_FILE = '.lode/watch.json';
+export const WATCH_PROJECT = /^[0-9a-f]{16,32}$/;
+export const WATCH_TOKEN = /^lws_[0-9a-f]{48}$/;
+const WATCH_ID = /^[a-z0-9][a-z0-9-]{0,80}--[a-z0-9][a-z0-9-]{0,40}$/;
+// Read a small project file without following links. { text } | { missing } | { bad: reason }
+export function readProjectFile(name, { cwd = process.cwd(), max = 1024 * 1024 } = {}) {
+  const f = join(cwd, name);
+  if (viaLink(f, cwd)) return { bad: `${name} is a link or sits under one, so the Lode skill won't read it` };
+  let st; try { st = lstatSync(f); } catch (e) { return e.code === 'ENOENT' ? { missing: true } : { bad: `${name} can't be read (${e.code})` }; }
+  if (!st.isFile()) return { bad: `${name} is not a regular file` };
+  if (st.size > max) return { bad: `${name} is larger than expected` };
+  let fd; try { fd = openSync(f, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0)); } catch (e) { return { bad: `${name} can't be read (${e.code})` }; }
+  try {
+    const s2 = fstatSync(fd);
+    if (!s2.isFile() || s2.ino !== st.ino || s2.dev !== st.dev || s2.size > max) return { bad: `${name} changed while being read` };
+    return { text: readFileSync(fd, 'utf8') };
+  } catch (e) { return { bad: `${name} can't be read (${e.code})` }; } finally { closeSync(fd); }
+}
+// The watch token file: exactly { version: 1, project, watch_token } with both in their fixed formats, else refused.
+export function readWatchFile(cwd = process.cwd()) {
+  const r = readProjectFile(WATCH_FILE, { cwd, max: 4096 });
+  if (r.missing || r.bad) return r;
+  let j; try { j = JSON.parse(r.text); } catch { return { bad: `${WATCH_FILE} is not valid JSON; remove it to start again` }; }
+  if (!j || typeof j !== 'object' || Array.isArray(j) || !WATCH_PROJECT.test(j.project ?? '') || !WATCH_TOKEN.test(j.watch_token ?? '')) return { bad: `${WATCH_FILE} is not in the expected format; remove it to start again` };
+  return { watch: { project: j.project, watch_token: j.watch_token } };
+}
+// The ids to watch: integrations still kept in lode-integrations.json, Lode-id shaped only, at most 50.
+export function watchIdsFrom(f) {
+  if (!f || typeof f !== 'object' || !Array.isArray(f.integrations)) return [];
+  return [...new Set(f.integrations.filter((x) => x && x.state === 'kept' && typeof x.id === 'string' && WATCH_ID.test(x.id)).map((x) => x.id))].sort().slice(0, 50);
+}
+async function watchPost(path, body) {
+  const res = await fetch(`${BASE}${path}`, { method: 'POST', redirect: 'error', headers: { 'user-agent': UA, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
+  const json = await res.json().catch(() => ({}));
+  if (res.status >= 500 || res.status === 429 || res.status === 401) throw new Error(`Lode answered HTTP ${res.status} for ${path}`);
+  return { status: res.status, json };
+}
+// Write the token file with mode 0600 inside .lode/ (made if missing), never through a link.
+export async function writeWatchFile(w, cwd = process.cwd()) {
+  const fs = await import('node:fs');
+  const dir = join(cwd, WATCH_DIR), f = join(cwd, WATCH_FILE);
+  if (viaLink(f, cwd)) throw new Error(`${WATCH_FILE} is a link or sits under one, so the Lode skill won't write there`);
+  let st; try { st = fs.lstatSync(dir); } catch { st = null; }
+  if (st && !st.isDirectory()) throw new Error(`${WATCH_DIR} is not a folder`);
+  if (!st) fs.mkdirSync(dir, { mode: 0o700 });
+  const fd = fs.openSync(f, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | (fs.constants.O_NOFOLLOW ?? 0), 0o600);
+  try {
+    if (!fs.fstatSync(fd).isFile()) throw new Error(`${WATCH_FILE} is not a regular file`);
+    fs.fchmodSync(fd, 0o600);
+    fs.writeSync(fd, JSON.stringify({ version: 1, project: w.project, watch_token: w.watch_token }, null, 2) + '\n');
+  } finally { fs.closeSync(fd); }
+}
+// Add `.lode/` to .gitignore only when one already exists (one appended line); never create it, never follow a link.
+export async function ignoreWatchDir(cwd = process.cwd()) {
+  const r = readProjectFile('.gitignore', { cwd });
+  if (r.missing) return `There is no .gitignore here: keep ${WATCH_DIR}/ out of version control yourself (it holds the secret token).`;
+  if (r.bad) return `${r.bad}; it was left alone. Keep ${WATCH_DIR}/ out of version control yourself.`;
+  if (r.text.split(/\r?\n/).some((l) => /^\/?\.lode\/?$/.test(l.trim()))) return `${WATCH_DIR}/ is already in .gitignore.`;
+  const fs = await import('node:fs');
+  const fd = fs.openSync(join(cwd, '.gitignore'), fs.constants.O_WRONLY | fs.constants.O_APPEND | (fs.constants.O_NOFOLLOW ?? 0));
+  try { fs.writeSync(fd, `${r.text && !/\n$/.test(r.text) ? '\n' : ''}${WATCH_DIR}/\n`); } finally { fs.closeSync(fd); }
+  return `Added ${WATCH_DIR}/ to .gitignore so the token stays out of version control.`;
+}
+
+async function watchCmd(sub, { share, projectCode, since } = {}) {
+  const cwd = process.cwd();
+  const wf = readWatchFile(cwd);
+  if (wf.bad) return `${wf.bad}. Nothing was sent to Lode.`;
+  if (sub === 'changes') {
+    if (!wf.watch) return `No watch in this folder (${WATCH_FILE} not found). Start one with: node lode.mjs watch --share (only if the user agrees).`;
+    const { status, json } = await watchPost('/v1/watch/changes', { ...wf.watch, ...(typeof since === 'string' ? { since } : {}) });
+    if (status !== 200) return `Lode did not return changes${json.message ? `: ${json.message}` : ''}.`;
+    const lines = [`## Changes in Lode for ${json.watching?.length ?? 0} watched integration(s) since ${String(json.since ?? '').slice(0, 10)}`];
+    for (const c of json.changes ?? []) lines.push(`- ${c.title} (${String(c.observed_at ?? '').slice(0, 10)})${c.fact ? `: ${c.fact}` : ''}${c.url ? ` | ${c.url}` : ''}`);
+    if (!(json.changes ?? []).length) lines.push('No changes recorded for these records since the watch began.');
+    lines.push('', 'Facts from Lode\'s change history only. Anything Lode does not record is "not documented".');
+    return lines.join('\n');
+  }
+  if (sub === 'stop') {
+    if (!wf.watch) return `No watch in this folder (${WATCH_FILE} not found). Nothing was sent to Lode.`;
+    const { status, json } = await watchPost('/v1/watch', { action: 'unsubscribe', ...wf.watch });
+    if (status !== 200) return `Lode did not stop the watch${json.message ? `: ${json.message}` : ''}. ${WATCH_FILE} was left in place.`;
+    try { if (!viaLink(join(cwd, WATCH_FILE), cwd) && lstatSync(join(cwd, WATCH_FILE)).isFile()) (await import('node:fs')).rmSync(join(cwd, WATCH_FILE)); } catch { /* already gone */ }
+    return `Stopped: Lode deleted the watch and its list of integrations, and ${WATCH_FILE} was removed.`;
+  }
+  // start or update the watch
+  const lr = readProjectFile(LOCAL_FILE, { cwd });
+  if (lr.bad) return `${lr.bad}. Nothing was sent to Lode.`;
+  if (lr.missing) return `No ${LOCAL_FILE} in this folder, so there is nothing to watch. Record a choice first: node lode.mjs chose <app> <platform>`;
+  let f; try { f = JSON.parse(lr.text); } catch { return `${LOCAL_FILE} is not valid JSON; fix or remove it. Nothing was sent to Lode.`; }
+  const ids = watchIdsFrom(f);
+  if (!ids.length) return `No kept integrations with Lode ids in ${LOCAL_FILE}. Nothing was sent to Lode.`;
+  // A fresh random code made by Lode by default; the file's own project code only with --project-code
+  if (!wf.watch && projectCode && !WATCH_PROJECT.test(f.project ?? '')) return `The project code in ${LOCAL_FILE} is not a 16 to 32 character hex code; run without --project-code to use a fresh random one. Nothing was sent to Lode.`;
+  const codeNote = wf.watch ? `the watch code in ${WATCH_FILE}` : projectCode ? `the project code in ${LOCAL_FILE}` : 'a fresh random watch code';
+  if (share !== true) return `Not sent to Lode. With the user's agreement, run this again with --share and Lode will watch these ${ids.length} integration(s) under ${codeNote}, keeping only that list until you stop it:\n${ids.map((x) => `- ${x}`).join('\n')}`;
+  const body = wf.watch ? { action: 'update', ...wf.watch, ids } : { action: 'subscribe', ...(projectCode ? { project: f.project } : {}), ids };
+  const { status, json } = await watchPost('/v1/watch', body);
+  if (status === 404 && !wf.watch) return `Lode could not start a watch under that code. Run again with --share and without --project-code to use a fresh random code. Nothing else was sent.`;
+  if (status === 409) return 'Lode could not make a new watch code this time; run the command again.';
+  if (status !== 200 && status !== 201) return `Lode did not record the watch${json.message ? `: ${json.message}` : ''}.`;
+  let ignored = '';
+  if (status === 201) {
+    if (!WATCH_TOKEN.test(json.watch_token ?? '') || !WATCH_PROJECT.test(json.project ?? '')) return 'Lode\'s answer was not in the expected format; nothing was saved.';
+    try { await writeWatchFile({ project: json.project, watch_token: json.watch_token }, cwd); } catch (e) { return `Lode started the watch but ${WATCH_FILE} could not be written (${e.message}). Stop it later with the watch code ${json.project}.`; }
+    try { ignored = ` ${await ignoreWatchDir(cwd)}`; } catch (e) { ignored = ` .gitignore could not be updated (${e.message}); keep ${WATCH_DIR}/ out of version control yourself.`; }
+  }
+  return `${status === 201 ? 'Watching' : 'Updated the watch on'} ${json.ids?.length ?? ids.length} integration(s) (the user agreed). Lode keeps only that list until you stop it.${status === 201 ? ` The secret token is in ${WATCH_FILE} (readable only by you).${ignored}` : ''}\nLater, run: node lode.mjs watch changes   (stop with: node lode.mjs watch stop)`;
+}
+
 export async function main(argv) {
   const [cmd, ...rest] = argv;
   const flag = (n) => { const i = rest.indexOf(n); if (i < 0) return undefined; const v = rest[i + 1]; rest.splice(i, v && !v.startsWith('--') ? 2 : 1); return v && !v.startsWith('--') ? v : true; };
@@ -1330,8 +1453,13 @@ export async function main(argv) {
     const client = ['claude', 'cursor', 'all'].includes(opts.client) ? opts.client : 'all';
     return initCmd({ client, yes: opts.yes === true, remove: opts.remove === true, gate: opts.gate === true, gateMode: opts.mode === 'ask' ? 'ask' : 'warn', gateShared: opts.shared === true, rules: opts.noRules !== true, src: opts.src === 'setup' ? 'setup' : null });
   }
+  if (cmd === 'watch') {
+    const opts = { share: flag('--share'), projectCode: flag('--project-code'), since: flag('--since') };
+    const sub = ['changes', 'stop'].includes(rest[0]) ? rest[0] : 'start';
+    return watchCmd(sub, { share: opts.share === true, projectCode: opts.projectCode === true, since: opts.since });
+  }
   if (cmd === 'platforms') return `Lode covers: ${Object.keys(PLATFORMS).join(', ')}. Facts are source-linked and dated; see https://trylode.io/methodology/`;
-  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs platforms';
+  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs watch [--share] [--project-code] | watch changes [--since d] | watch stop\n  node lode.mjs platforms';
 }
 
 // Run only when this very file is the entry point (security review 01-12-2026: endsWith('lode.mjs') also matched trylode.mjs).

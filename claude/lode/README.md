@@ -1,0 +1,14 @@
+# Lode (Claude Code plugin)
+
+Lode is an independent database of source-linked facts about apps that integrate with Xero, QuickBooks Online, HubSpot, Shopify, Stripe, Supabase, Vercel, Netlify, n8n, Lovable, Replit, Linear, GitHub, LangChain, Cursor and Cloudflare: what syncs and which way, prices by currency, platform plans, regions and known limits, each with its source and the date it was last checked.
+
+This plugin adds Lode's hosted MCP server (`https://trylode.io/mcp`, no sign-in or key) and the Lode Integration Check skill, so Claude checks Lode before it adds, recommends or installs a third-party service.
+
+```bash
+claude plugin marketplace add lode-hq/lode-mcp
+claude plugin install lode@lode
+```
+
+It sends nothing until Claude uses it. The read tools send only the search itself; the feedback tools and the skill's `--share` options are used only when you agree. See `skills/lode-integration-check/PERMISSIONS.md` and https://trylode.io/privacy/.
+
+Optional: `lode-gate@lode` adds Lode's facts to Claude's context just before it installs a package Lode knows. It is a separate plugin, so it is on only if you install it.
