@@ -10,7 +10,11 @@ The Lode MCP server gives AI assistants and coding agents those facts directly, 
 - **Lookups only read.** Feedback tools send structured, anonymous values only when the user agrees. No sign-in needed for normal use.
 - **Free** for personal and low-volume use, with attribution. Higher volume or commercial use: see [data access](https://trylode.io/data-access/).
 
-## Quick start: two steps
+## Quick start: one command
+
+In your project's folder: `npx trylode setup`. It adds the Lode MCP server, the rules line and the skill for Claude Code and Cursor, shows the change first and writes only with `--yes`. `npx trylode remove --yes` undoes it ([what it reads and writes](npm/trylode/PERMISSIONS.md)).
+
+### Other agents, or by hand
 
 **1. Connect Lode to your agent.**
 
@@ -26,8 +30,6 @@ Before you add, recommend or install a third-party integration or SDK, or decide
 ```
 
 For Cursor, use [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc) in `.cursor/rules/`.
-
-**Or do it all in one command:** `npx trylode setup` adds the MCP server, the rules line and the skill to this project for Claude Code and Cursor. It shows the change first and writes only with `--yes`; `npx trylode remove --yes` undoes it ([what it reads and writes](npm/trylode/PERMISSIONS.md)).
 
 **Check in CI:** the [Lode verify Action](https://github.com/marketplace/actions/lode-verify) checks this repository's integrations against Lode's facts (deprecated SDKs, affected versions, plan needs) and reports only, unless you set `fail-on`. Locally: `npx trylode verify`.
 
