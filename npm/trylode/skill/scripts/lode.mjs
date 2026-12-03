@@ -695,7 +695,10 @@ export function parseRequirements(text) {
 export function parsePyproject(text) {
   const out = new Set();
   const t = String(text);
-  for (const m of t.matchAll(/^\s*(?:dependencies|requires)\s*=\s*\[([\s\S]*?)\]/gm)) for (const q of m[1].matchAll(/["']([^"']+)["']/g)) { const n = pyName(q[1]); if (n) out.add(n); }
+  // One pass over each list (security review 03-12-2026: the regex was quadratic on unclosed brackets)
+  const head = /^[ \t]*(?:dependencies|requires)[ \t]*=[ \t]*\[/gm; const lists = []; let h;
+  while ((h = head.exec(t))) { const end = t.indexOf(']', head.lastIndex); if (end < 0) break; lists.push(t.slice(head.lastIndex, end)); head.lastIndex = end + 1; }
+  for (const m of lists) for (const q of m.matchAll(/["']([^"']+)["']/g)) { const n = pyName(q[1]); if (n) out.add(n); }
   for (const sec of t.matchAll(/^\[tool\.poetry\.(?:dev-)?dependencies\]\n([\s\S]*?)(?=^\[|$(?![\s\S]))/gm)) for (const l of sec[1].split('\n')) { const n = (l.match(/^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/) || [])[1]; if (n && n !== 'python') out.add(n); }
   return [...out];
 }
@@ -934,6 +937,9 @@ const gateIsHook = (h) => JSON.stringify(h) === JSON.stringify(GATE_HOOK('warn')
 // LOD-278: the failure hook, an opt-in PostToolUseFailure hook over Integration Triage. Same install rules as Gate.
 export const TRIAGE_HOOK = () => ({ matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: 'node', args: ['${CLAUDE_PROJECT_DIR}/.claude/skills/lode-integration-check/scripts/failure-hook.mjs'], timeout: 3 }] });
 const TRIAGE_FILES_LIST = ['SKILL.md', 'PERMISSIONS.md', 'scripts/lode.mjs', 'scripts/failure-hook.mjs', 'scripts/failure-signals.json'];
+// Lode verify (v0): an opt-in Stop hook over verify.mjs. Same install rules as Gate. No matcher: Stop has none.
+export const VERIFY_HOOK = () => ({ hooks: [{ type: 'command', command: 'node', args: ['${CLAUDE_PROJECT_DIR}/.claude/skills/lode-integration-check/scripts/verify.mjs', '--hook'], timeout: 10 }] });
+const VERIFY_FILES_LIST = ['SKILL.md', 'PERMISSIONS.md', 'scripts/lode.mjs', 'scripts/verify.mjs', 'scripts/gate-packages.json'];
 const HOOK_KINDS = {
   gate: { key: 'gate', filesKey: 'gate_files', event: 'PreToolUse', flag: '--gate', name: 'Lode Gate', Name: 'Lode Gate', entryLabel: 'the Lode Gate hook entry', filesLabel: 'the Gate files', modes: true, does: '(it adds facts; it never blocks)',
     entry: (mode) => GATE_HOOK(mode), is: gateIsHook, files: GATE_FILES_LIST,
@@ -941,15 +947,21 @@ const HOOK_KINDS = {
   triage: { key: 'triage', filesKey: 'triage_files', event: 'PostToolUseFailure', flag: '--triage', name: 'the Lode failure hook', Name: 'The Lode failure hook', entryLabel: 'the Lode failure hook entry', filesLabel: 'the failure hook files', modes: false, does: '(when a command fails with an integration error it recognises, it adds facts; it never blocks)',
     entry: () => TRIAGE_HOOK(), is: (h) => JSON.stringify(h) === JSON.stringify(TRIAGE_HOOK()), files: TRIAGE_FILES_LIST,
     what: "The failure hook reads a failed command's output on this machine and sends Lode a request only when it recognises an integration failure: the one app and platform named and a failure code, at most once per failure in a session. Never the output text, the command, paths, versions or file contents. See PERMISSIONS.md." },
+  verify: { key: 'verify', filesKey: 'verify_files', event: 'Stop', flag: '--verify', name: 'the Lode verify hook', Name: 'The Lode verify hook', entryLabel: 'the Lode verify hook entry', filesLabel: 'the verify hook files', modes: false, does: '(when the packages on Lode\'s list or the platform files changed, it checks them against Lode\'s facts and stops Claude once per new finding so you hear about it; it never blocks twice for the same finding)', hookOn: 'when Claude is about to finish',
+    entry: () => VERIFY_HOOK(), is: (h) => JSON.stringify(h) === JSON.stringify(VERIFY_HOOK()), files: VERIFY_FILES_LIST,
+    what: "The verify hook reads package.json, package-lock.json, requirements.txt and pyproject.toml on this machine and sends Lode a request only when the project uses a package on Lode's list: those package names and platform codes from config file names, with logging off (a verify run is counted by date and run code only), plus a read of Lode's public change feed. Never versions, paths, file contents or the session id. See PERMISSIONS.md." },
 };
-// Removing one hook hands the .gitignore block to the other when the other still uses settings.local.json
-// ...but only when the other hook has no block of its own (security review 02-12-2026, LOD-278)
+// Removing one hook hands the .gitignore block to another hook that still uses settings.local.json
+// ...but only when that hook has no block of its own (security review 02-12-2026, LOD-278)
 const handOverAtRemove = (marker, K, other, localFile) => marker[other.key]?.file === localFile && !marker[other.key]?.ignore;
 // By default the hook goes in .claude/settings.local.json (this person only, not committed), so nobody who clones
 // the project sends anything without choosing to; --shared puts it in .claude/settings.json for the whole team.
 async function gateInit({ yes = false, remove = false, mode = 'warn', shared = false, src = null, kind = 'gate' } = {}) {
   const K = HOOK_KINDS[kind] ?? HOOK_KINDS.gate;
-  const other = Object.values(HOOK_KINDS).find((x) => x !== K);
+  // Every other hook kind (Gate, the failure hook, verify): files, the .gitignore block and a created settings file
+  // pass to the first one still on that needs them (generalised from one other hook for verify, 03-12-2026)
+  const others = Object.values(HOOK_KINDS).filter((x) => x !== K);
+  const heir = () => others.find((o) => handOverAtRemove(marker, K, o, ALLOWED_SETTINGS[0]));
   // Through npx trylode (LOD-262) the user has no lode.mjs, so every command shown is trylode's own.
   const gateCmd = (rm) => (src === 'setup' ? `npx trylode ${rm ? 'remove' : 'setup'} ${K.flag} --yes` : `node lode.mjs init ${K.flag}${rm ? ' --remove' : ''} --yes`);
   const fs = await import('node:fs'); const path = await import('node:path'); const url = await import('node:url'); const os = await import('node:os'); const crypto = await import('node:crypto');
@@ -1027,11 +1039,11 @@ async function gateInit({ yes = false, remove = false, mode = 'warn', shared = f
     if (present < 0 && !Object.keys(marker[K.filesKey] ?? {}).length && !ignOurs) return `${K.Name} is not set up here by lode init. Nothing to remove.`;
     if (present >= 0) lines.push(`  ${settingsRel}: remove ${K.entryLabel} (other settings unchanged)${ours?.created ? '; delete the file if nothing else is left in it' : ''}`);
     if (Object.keys(marker[K.filesKey] ?? {}).length) lines.push(`  ${skillRel}/: delete ${K.filesLabel} lode init copied, if unchanged`);
-    const handOver = ignOurs && handOverAtRemove(marker, K, other, ALLOWED_SETTINGS[0]);
-    if (ignOurs) lines.push(handOver ? `  ${ignoreRel}: keep its two lines, since ${other.name} still uses ${ALLOWED_SETTINGS[0]}` : `  ${ignoreRel}: remove the two lines lode init added, if they are still there${ignOurs.created ? '; delete the file if nothing else is left in it' : ''}`);
+    const handOver = ignOurs && heir();
+    if (ignOurs) lines.push(handOver ? `  ${ignoreRel}: keep its two lines, since ${handOver.name} still uses ${ALLOWED_SETTINGS[0]}` : `  ${ignoreRel}: remove the two lines lode init added, if they are still there${ignOurs.created ? '; delete the file if nothing else is left in it' : ''}`);
   } else {
     if (present >= 0) return `${K.Name} is already on in this project. Turn it off with: ${gateCmd(true)}`;
-    lines.push(`  ${settingsRel}: ${text == null ? 'create it with' : 'add'} one ${K.event} hook entry that runs ${K.name} on shell commands${K.modes && mode === 'ask' ? ' in ask mode (a warning sends the install to the permission prompt)' : ` ${K.does}`}${text == null ? '' : ' (other settings unchanged)'}${shared ? `; this file is shared, so everyone who opens the project with Claude Code gets ${K.name}` : '; only for you (kept out of git)'}`);
+    lines.push(`  ${settingsRel}: ${text == null ? 'create it with' : 'add'} one ${K.event} hook entry that runs ${K.name} ${K.hookOn ?? 'on shell commands'}${K.modes && mode === 'ask' ? ' in ask mode (a warning sends the install to the permission prompt)' : ` ${K.does}`}${text == null ? '' : ' (other settings unchanged)'}${shared ? `; this file is shared, so everyone who opens the project with Claude Code gets ${K.name}` : '; only for you (kept out of git)'}`);
     const missing = GATE_FILES.filter((f) => !fs.existsSync(path.join(skillDst, f)));
     if (missing.length && path.resolve(skillSrc) !== path.resolve(skillDst)) lines.push(`  ${skillRel}/: copy ${missing.join(', ')} (no dependencies, nothing runs on install)`);
     if (ign?.need) lines.push(`  ${ignoreRel}: ${ign.text == null ? 'create it with' : 'add at the end'} two lines (a comment and ${GATE_IGNORE_LINE}), so git never picks up this hook for teammates`);
@@ -1046,20 +1058,23 @@ async function gateInit({ yes = false, remove = false, mode = 'warn', shared = f
       if (!Object.keys(next.hooks).length) delete next.hooks;
       if (ours?.created && !Object.keys(next).length) fs.rmSync(settingsFile); else fs.writeFileSync(settingsFile, JSON.stringify(next, null, indent) + '\n');
       // The other hook now owns the file this one created, so removing it later deletes the file if nothing else is left
-      if (ours?.created && marker[other.key]?.file === settingsRel) marker[other.key].created = true;
+      const owner = others.find((o) => marker[o.key]?.file === settingsRel);
+      if (ours?.created && owner) marker[owner.key].created = true;
     }
     // Only files from the fixed list, inside the skill folder, not through links, regular files, unchanged
     for (const [rel, h] of Object.entries(marker[K.filesKey] ?? {})) {
       if (!GATE_FILES.includes(rel) || !safe(path.join(skillRel, rel))) continue;
       // A file the other hook also needs stays while that hook is on, and becomes the other hook's to remove (LOD-278)
-      if (marker[other.key] && other.files.map((x) => x.split('/').join(path.sep)).includes(rel)) { marker[other.filesKey] = { ...(marker[other.filesKey] ?? {}), [rel]: h }; continue; }
+      const keeper = others.find((o) => marker[o.key] && o.files.map((x) => x.split('/').join(path.sep)).includes(rel));
+      if (keeper) { marker[keeper.filesKey] = { ...(marker[keeper.filesKey] ?? {}), [rel]: h }; continue; }
       const f = path.join(skillDst, rel);
       if (!path.resolve(f).startsWith(path.resolve(skillDst) + path.sep)) continue;
       try { if (fs.lstatSync(f).isFile() && hash(f) === h) fs.rmSync(f); } catch { /* gone */ }
     }
     for (const d of [path.join(skillDst, 'scripts'), skillDst, path.dirname(skillDst)]) { try { if (!fs.lstatSync(d).isSymbolicLink() && !fs.readdirSync(d).length) fs.rmdirSync(d); } catch { /* not empty */ } }
-    if (ignOurs && handOverAtRemove(marker, K, other, ALLOWED_SETTINGS[0])) {
-      marker[other.key].ignore = ignOurs; // the other hook still needs settings.local.json kept out of git
+    const ignHeir = ignOurs && heir();
+    if (ignHeir) {
+      marker[ignHeir.key].ignore = ignOurs; // that hook still needs settings.local.json kept out of git
     } else if (ignOurs) {
       const ir = gateReadText(fs, ignoreFile);
       const t = ir.text ?? '';
@@ -1117,13 +1132,14 @@ export const RULES_MDC = rulesMdc(RULE);
 // Every block and rule file a released init has written, newest first.
 export const KNOWN_BLOCKS = [RULES_BLOCK, rulesBlock(RULE_V1)];
 export const KNOWN_MDCS = [RULES_MDC, rulesMdc(RULE_V1)];
-async function initCmd({ client = 'all', yes = false, remove = false, gate = false, triage = false, gateMode = 'warn', gateShared = false, rules = true, src = null } = {}) {
+async function initCmd({ client = 'all', yes = false, remove = false, gate = false, triage = false, verify = false, gateMode = 'warn', gateShared = false, rules = true, agentsMd = true, src = null } = {}) {
   const serverUrl = src === 'setup' ? SETUP_URL : LODE_URL;
   // The command the user or agent should run next: npx trylode's own when called through it (security review
   // 01-12-2026: a project has no lode.mjs, so pointing an agent at it failed or wrote the untagged address).
   const runCmd = (rm) => (src === 'setup' ? `npx trylode ${rm ? 'remove' : 'setup'}` : `node lode.mjs init${rm ? ' --remove' : ''}`);
   if (gate) return gateInit({ yes, remove, mode: gateMode, shared: gateShared, src });
   if (triage) return gateInit({ yes, remove, shared: gateShared, src, kind: 'triage' });
+  if (verify) return gateInit({ yes, remove, shared: gateShared, src, kind: 'verify' });
   const fs = await import('node:fs'); const path = await import('node:path'); const url = await import('node:url'); const os = await import('node:os'); const crypto = await import('node:crypto');
   const cwd = fs.realpathSync(process.cwd());
   // Only inside a project: never the home folder or the root, and only where a project marker exists (security review 27-11-2026)
@@ -1204,7 +1220,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   if (!safe(skillRel)) refused.push(`${skillRel}: it or a folder above it is a link, so lode init won't touch it.`);
   else if (remove && Object.keys(marker.skill_files || {}).length) plan.push({ do: 'remove-skill', file: skillRel });
   else if (!remove && !skillThere && path.resolve(skillSrc) !== path.resolve(skillDst)) plan.push({ do: 'copy-skill', file: skillRel });
-  // The rules line: one fixed block in CLAUDE.md (created if missing) and in AGENTS.md (only if it exists), and its own
+  // The rules line: one fixed block in CLAUDE.md and AGENTS.md (each created if missing; AGENTS.md left alone with
+  // --no-agents-md, LOD-287, Paul 03-12-2026), and its own
   // Cursor rule file. A fixed list of files, never paths read from the marker; --remove takes out only the exact block
   // (or the exact rule file) init writes, and deletes a file only when nothing else is left in it.
   // Security review 30-11-2026 (rules line): every instruction file is untrusted. It is checked for links BEFORE it is
@@ -1231,7 +1248,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   };
   if (rules || remove) {
     const ruleTargets = [];
-    if (remove || client === 'all' || client === 'claude') ruleTargets.push({ file: 'CLAUDE.md', kind: 'md', create: true }, { file: 'AGENTS.md', kind: 'md', create: false });
+    if (remove || client === 'all' || client === 'claude') ruleTargets.push({ file: 'CLAUDE.md', kind: 'md', create: true }, { file: 'AGENTS.md', kind: 'md', create: agentsMd });
     if (remove || client === 'all' || client === 'cursor') ruleTargets.push({ file: path.join('.cursor', 'rules', 'lode.mdc'), kind: 'mdc', create: true });
     for (const t of ruleTargets) {
       const f = path.join(cwd, t.file);
@@ -1260,7 +1277,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     : p.do === 'copy-skill' ? `  ${p.file}/: copy the Lode Integration Check skill (SKILL.md, PERMISSIONS.md, scripts/lode.mjs; no dependencies, nothing runs on install)`
     : `  ${p.file}/: delete the skill files lode init copied, if unchanged`);
   if (!remove) lines.push(`  ${markerRel}: a small note of what lode init added, so --remove undoes only that`);
-  if (!yes) return `lode init would ${remove ? 'change' : 'write'} these files in ${cwd}:\n${lines.join('\n')}${refusedText}\nNothing has been written and nothing is sent to Lode. If the user agrees, run: ${runCmd(remove)}${client !== 'all' ? ` --client ${client}` : ''}${!remove && !rules ? ' --no-rules' : ''} --yes${!remove && rules && plan.some((p) => p.do === 'rules-add') ? ' (add --no-rules to leave out the rules line)' : ''}`;
+  if (!yes) return `lode init would ${remove ? 'change' : 'write'} these files in ${cwd}:\n${lines.join('\n')}${refusedText}\nNothing has been written and nothing is sent to Lode. If the user agrees, run: ${runCmd(remove)}${client !== 'all' ? ` --client ${client}` : ''}${!remove && !rules ? ' --no-rules' : ''}${!remove && rules && !agentsMd ? ' --no-agents-md' : ''} --yes${!remove && rules && plan.some((p) => p.do === 'rules-add') ? ` (add --no-rules to leave out the rules line${plan.some((p) => p.do === 'rules-add' && p.file === 'AGENTS.md' && p.text == null) ? ', or --no-agents-md to leave out the new AGENTS.md' : ''})` : ''}`;
   const write = (p, next) => {
     if (p.st) { const now = fs.lstatSync(p.f); if (!now.isFile() || now.nlink > 1 || now.ino !== p.st.ino) throw new Error(`${p.file} changed while init ran`); }
     const out = JSON.stringify(next, null, p.indent) + '\n';
@@ -1559,17 +1576,27 @@ export async function main(argv) {
     return triageCmd(rest[0], rest[1], opts);
   }
   if (cmd === 'init') {
-    const opts = { client: flag('--client'), yes: flag('--yes'), remove: flag('--remove'), gate: flag('--gate'), triage: flag('--triage'), mode: flag('--mode'), shared: flag('--shared'), noRules: flag('--no-rules'), src: flag('--src') };
+    const opts = { client: flag('--client'), yes: flag('--yes'), remove: flag('--remove'), gate: flag('--gate'), triage: flag('--triage'), verify: flag('--verify'), mode: flag('--mode'), shared: flag('--shared'), noRules: flag('--no-rules'), noAgentsMd: flag('--no-agents-md'), src: flag('--src') };
     const client = ['claude', 'cursor', 'all'].includes(opts.client) ? opts.client : 'all';
-    return initCmd({ client, yes: opts.yes === true, remove: opts.remove === true, gate: opts.gate === true, triage: opts.gate !== true && opts.triage === true, gateMode: opts.mode === 'ask' ? 'ask' : 'warn', gateShared: opts.shared === true, rules: opts.noRules !== true, src: opts.src === 'setup' ? 'setup' : null });
+    return initCmd({ client, yes: opts.yes === true, remove: opts.remove === true, gate: opts.gate === true, triage: opts.gate !== true && opts.triage === true, verify: opts.gate !== true && opts.triage !== true && opts.verify === true, gateMode: opts.mode === 'ask' ? 'ask' : 'warn', gateShared: opts.shared === true, rules: opts.noRules !== true, agentsMd: opts.noAgentsMd !== true, src: opts.src === 'setup' ? 'setup' : null });
   }
   if (cmd === 'watch') {
     const opts = { share: flag('--share'), projectCode: flag('--project-code'), since: flag('--since') };
     const sub = ['changes', 'stop'].includes(rest[0]) ? rest[0] : 'start';
     return watchCmd(sub, { share: opts.share === true, projectCode: opts.projectCode === true, since: opts.since });
   }
+  // Lode verify (v0): this project's packages on Lode's list against Lode's facts; exit code 1 only for --fail-on codes
+  if (cmd === 'verify') {
+    let v; try { v = await import('./verify.mjs'); } catch { return 'Lode verify is not in this copy of the skill (scripts/verify.mjs is missing). Install it with: npx trylode setup --verify, or run: npx trylode verify'; }
+    const fo = flag('--fail-on'), since = flag('--since');
+    const failOn = v.parseFailOn(typeof fo === 'string' ? fo : '');
+    if (failOn.error) return `Unknown --fail-on code "${failOn.error}". Use act, any or codes from: ${v.CODES.join(', ')}`;
+    const res = await v.verify(process.cwd(), { since: typeof since === 'string' ? since : undefined, run: v.runCode(process.env) });
+    if (v.failing(res, failOn).length) process.exitCode = 1;
+    return v.format(res, failOn);
+  }
   if (cmd === 'platforms') return `Lode covers: ${Object.keys(PLATFORMS).join(', ')}. Facts are source-linked and dated; see https://trylode.io/methodology/`;
-  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs init --triage [--shared] [--yes] [--remove]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs watch [--share] [--project-code] | watch changes [--since d] | watch stop\n  node lode.mjs platforms';
+  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs init --triage [--shared] [--yes] [--remove]\n  node lode.mjs init --verify [--shared] [--yes] [--remove]\n  node lode.mjs verify [--fail-on act|any|code,code] [--since YYYY-MM-DD]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs watch [--share] [--project-code] | watch changes [--since d] | watch stop\n  node lode.mjs platforms';
 }
 
 // Run only when this very file is the entry point (security review 01-12-2026: endsWith('lode.mjs') also matched trylode.mjs).

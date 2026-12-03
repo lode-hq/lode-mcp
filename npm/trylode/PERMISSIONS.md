@@ -6,7 +6,7 @@
 
 - `.mcp.json`: one `"lode"` server entry, `https://trylode.io/mcp?src=setup`. Other entries are unchanged.
 - `.cursor/mcp.json`: the same entry for Cursor.
-- `CLAUDE.md` (created if missing) and `AGENTS.md` (only if it already exists): one marked block with the Lode rules line, added at the end. Nothing else in the file changes.
+- `CLAUDE.md` and `AGENTS.md` (each created if missing; `AGENTS.md` left out with `--no-agents-md`): one marked block with the Lode rules line, added at the end. Nothing else in the file changes.
 - `.cursor/rules/lode.mdc`: the rules line as a Cursor rule.
 - `.claude/skills/lode-integration-check/`: a copy of the Lode Integration Check skill.
 - `.claude/lode-init.json`: a note of what was added, so `remove` can undo exactly that.
@@ -24,6 +24,14 @@ If a `gate.mjs` or `gate-packages.json` that differs from this package's copy is
 ### Only with `--triage` (the failure hook, Claude Code only, off unless you add it)
 
 The same as `--gate`, for a second hook: one `PostToolUseFailure` entry in `.claude/settings.local.json` that runs `.claude/skills/lode-integration-check/scripts/failure-hook.mjs` after a shell command fails, plus that script and `failure-signals.json`. When a command fails with an integration error it recognises, it sends Lode (`POST https://trylode.io/v1/triage`) only the one app and platform named and a failure code, worked out on your machine; never the error text, the command, paths, versions or file contents. `npx trylode remove --triage --yes` takes out only the failure hook.
+
+### Only with `--verify` (the verify hook, Claude Code only, off unless you add it)
+
+The same as `--gate`, for a third hook: one `Stop` entry in `.claude/settings.local.json` that runs `.claude/skills/lode-integration-check/scripts/verify.mjs --hook` when the agent is about to finish, plus that script and `gate-packages.json`. It does what `npx trylode verify` does (below), only when the project's packages on Lode's list, their versions or its platform files changed since its last run in that session, and stops the agent once for each new finding of `sdk-deprecated`, `installed-affected` or `plan-needed`, never twice for the same one. `npx trylode remove --verify --yes` takes out only the verify hook.
+
+### `npx trylode verify` (writes nothing)
+
+Reads `package.json`, `package-lock.json` (installed versions only), `requirements.txt` and `pyproject.toml`, never through links, and whether platform config files exist (names only). Only when the project uses a package on Lode's list, it sends `POST https://trylode.io/v1/gate?log=0` with those package names and Lode platform codes, with logging off, plus one run code with the first request (`hook`, `cli` or `ci`: the verify hook, the command, or the command in CI), of which Lode keeps only that code and the date, to count runs; and, when a platform config file was found, it reads the public change feed `https://trylode.io/api/changes.json`; never versions, paths, file contents or anything else. Installed versions are compared with the advisory ranges in Lode's answer on your machine. Exit code 1 only when a finding has a code you list with `--fail-on`; if Lode can't be reached it says so and exits 0. Environment variables it reads: `CI` (to choose the run code `ci`) and, for the hook, `CLAUDE_PROJECT_DIR` (the project folder).
 
 ## Reads
 
