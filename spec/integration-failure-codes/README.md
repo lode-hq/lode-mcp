@@ -1,6 +1,6 @@
-# Integration failure codes 1.0.0
+# Integration failure codes 1.1.0
 
-A fixed list of 27 codes, plus `other`, for the ways an integration between an app and a platform fails: auth, plans, limits, runtime, data, webhooks, versioning, network, setup, outages and MCP connections. One failure gets exactly one code. A code names what an agent or developer **observes**, not the root cause, because the cause is often unknown when the failure happens.
+A fixed list of 29 codes, plus `other`, for the ways an integration between an app and a platform fails: auth, plans, limits, runtime, data, webhooks, versioning, network, setup, outages and MCP connections. One failure gets exactly one code. A code names what an agent or developer **observes**, not the root cause, because the cause is often unknown when the failure happens.
 
 The codes are meant to be shared: use them in your agent, tool, docs, issue templates or error pages, so that failures are named the same way everywhere.
 
@@ -46,6 +46,8 @@ Machine-readable list: [`codes.json`](codes.json).
 | `mcp-connect-failed` | Agent and MCP connection | The agent's host can't start, reach or keep the MCP server |
 | `mcp-tool-error` | Agent and MCP connection | Connected, but tools are missing, rejected, failing or time out |
 | `other` | Other | None of the above |
+| `connection-expired` | Access and auth | A scheduled or unattended run lost its connection: a token or grant ran out |
+| `login-required-unattended` | Access and auth | A person had to sign in or pass MFA while nobody was there |
 
 ## Definitions
 
@@ -215,6 +217,18 @@ The MCP session connects, but tools are missing (0 tools, an expected tool absen
 
 A failure that fits no code above.
 
+### `connection-expired`
+
+A scheduled, background or agent-run job that worked before lost its connection while no person was present, because an access token, refresh token or user grant ran out, rotated or was revoked, and nobody was there to reconnect.
+
+**Signs:** The job ran unattended (a schedule, a queue, a cron job, an agent with no user in the loop) and now gets 401, `invalid_grant`, "token expired", "refresh token is invalid" or "reconnect your account", often after a fixed number of days.
+
+### `login-required-unattended`
+
+A scheduled, background or agent-run job stopped because a person had to sign in, approve a device, solve a challenge or pass multi-factor authentication, and no person was there.
+
+**Signs:** The run halts at a sign-in page, an MFA or one-time-code prompt, a device approval, a CAPTCHA or "interactive login required", with no error from the API itself.
+
 ## When two codes could fit
 
 | Pair | Rule |
@@ -242,6 +256,8 @@ A failure that fits no code above.
 | region-unavailable vs connection-failed | A refusal naming country, region, cluster or hosting location: region. No connection at all (DNS, TLS, IP, refused, pool): connection-failed. |
 | mcp-connect-failed vs authorize-failed | The host can't start or reach the server: mcp-connect-failed. It reaches the server and the server asks for sign-in that doesn't complete: authorize-failed. |
 | mcp-connect-failed vs mcp-tool-error | Did `initialize` succeed? No: connect-failed. Yes, but tools are missing or fail: tool-error. |
+| token-expired vs connection-expired | Was a person present when it stopped working? A run with nobody there (scheduled, background, agent): connection-expired. A person using it: token-expired. |
+| authorize-failed vs login-required-unattended | Is someone setting it up now? The flow can't finish while a person is there: authorize-failed. A run with nobody there stops at a sign-in, MFA or approval: login-required-unattended. |
 | mcp-tool-error vs product codes | When a tool call fails because of the product behind it (a 429, a 403 scope, a missing object), send the product code. Send mcp-tool-error only for faults in the MCP layer itself. |
 
 ## Using the codes with Lode (optional)
