@@ -1,7 +1,7 @@
 # What the Lode Integration Check skill reads, sends and keeps
 
 The skill is one script (`scripts/lode.mjs`) with no dependencies and no install scripts. It talks only to
-`https://trylode.io`. Nothing is sent without a command you run, and the optional sharing flag `--share` is
+`https://trylode.io`. Each request names the skill and its version in its user agent (for example `lode-skill/2026.12.3`), so Lode can count which versions are in use. Nothing is sent without a command you run, and the optional sharing flag `--share` is
 added only after the user agrees. Lode never receives error messages, logs, code, prompts, file contents or
 secrets. Privacy policy: https://trylode.io/privacy/
 
