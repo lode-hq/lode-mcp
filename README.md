@@ -29,6 +29,8 @@ For Cursor, use [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc) in `.cursor/r
 
 **Or do it all in one command:** `npx trylode setup` adds the MCP server, the rules line and the skill to this project for Claude Code and Cursor. It shows the change first and writes only with `--yes`; `npx trylode remove --yes` undoes it ([what it reads and writes](npm/trylode/PERMISSIONS.md)).
 
+**Check in CI:** the [Lode verify Action](https://github.com/marketplace/actions/lode-verify) checks this repository's integrations against Lode's facts (deprecated SDKs, affected versions, plan needs) and reports only, unless you set `fail-on`. Locally: `npx trylode verify`.
+
 In any prompt you can also just add **check lode**, for example: "Add transactional email to this app. Check lode."
 
 ## Connect
