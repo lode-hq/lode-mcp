@@ -250,9 +250,9 @@ node scripts/lode.mjs init [--client claude|cursor|all]
 
 It shows the files it would change: one `lode` entry in `.mcp.json` (Claude Code) and/or
 `.cursor/mcp.json` (Cursor), a copy of this skill in `.claude/skills/`, and the Lode rules line (so the
-agent checks Lode before it adds an integration) at the end of `CLAUDE.md` (created if missing), of
-`AGENTS.md` if the project has one, and as `.cursor/rules/lode.mdc`. Add `--no-rules` to leave the rules
-line out. It writes nothing until the
+agent checks Lode before it adds an integration) at the end of `CLAUDE.md` and `AGENTS.md` (each created if
+missing), and as `.cursor/rules/lode.mdc`. Add `--no-rules` to leave the rules line out, or `--no-agents-md`
+to leave out `AGENTS.md`. It writes nothing until the
 user agrees and you run it again with `--yes`. It runs only in a project folder, never through links, leaves
 any config file it can't parse alone (it tells you the entry to add by hand), changes no other entry or text, adds no
 code or hooks, and sends nothing to Lode. Committed, the files give every teammate and sub-agent in the project Lode with no
