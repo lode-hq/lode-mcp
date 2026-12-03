@@ -54,7 +54,10 @@ import { join, resolve as resolvePath, relative as relativePath, isAbsolute as i
 import { pathToFileURL } from 'node:url';
 
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
-const UA = process.env.LODE_UA || 'lode-skill/0.1 (+https://trylode.io/agents/)';
+// The skill's version (year.month.day of its last change; a test makes every change bump it), sent in the user agent
+// so Lode can count which copies agents run. Copies before 03-12-2026 all sent 0.1.
+export const SKILL_VERSION = '2026.12.3';
+const UA = process.env.LODE_UA || `lode-skill/${SKILL_VERSION} (+https://trylode.io/agents/)`;
 
 export const NAMES = { xero: 'Xero', 'quickbooks-online': 'QuickBooks Online', hubspot: 'HubSpot', shopify: 'Shopify', stripe: 'Stripe', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', n8n: 'n8n', lovable: 'Lovable', replit: 'Replit', linear: 'Linear', github: 'GitHub', langchain: 'LangChain', cursor: 'Grok Build', cloudflare: 'Cloudflare' };
 export const PLATFORMS = {
