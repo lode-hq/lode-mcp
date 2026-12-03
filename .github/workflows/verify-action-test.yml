@@ -1,0 +1,41 @@
+# Tests the published Lode verify Action (lode-hq/lode-verify, LOD-288) on a small fixture project.
+# Runs when this file or the fixture changes, weekly, and by hand. LODE_UA marks the run as Lode's own test,
+# so it is left out of the verify run count (D102). Report only: it never fails on findings.
+name: Lode verify Action test
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/verify-action-test.yml
+      - .github/verify-fixture/**
+  schedule:
+    - cron: "17 21 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      LODE_UA: lode-verify-test/action
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lode verify (published v0.1.0)
+        uses: lode-hq/lode-verify@v0.1.0
+        with:
+          working-directory: .github/verify-fixture
+          since: "2026-11-01"
+      - name: A bad fail-on code must exit 2
+        id: bad
+        continue-on-error: true
+        uses: lode-hq/lode-verify@v0.1.0
+        with:
+          working-directory: .github/verify-fixture
+          fail-on: not-a-code
+      - name: Check the bad code failed
+        if: steps.bad.outcome != 'failure'
+        run: |
+          echo "fail-on with an unknown code should have failed the step"
+          exit 1
