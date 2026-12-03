@@ -1,6 +1,6 @@
 ---
 name: lode-integration-check
-description: 'Use before you add, recommend, compare, connect or install a third-party service, SDK or integration, or decide to build that capability yourself (auth, email, payments, database, background jobs, rate limiting), on Xero, QuickBooks Online, HubSpot, Shopify, Stripe, Supabase, Vercel, Netlify, n8n, Lovable, Replit, Linear, GitHub, LangChain, Cursor or Cloudflare. Also use to ask if two products work together, or when an integration fails. Examples: "add auth to my Supabase app", "which Xero app syncs purchase orders", "Stripe payouts stopped reaching QuickBooks". Returns Lode''s facts, each with its source link and last-verified date: what syncs and which way, price by currency, platform plan, regions, limits, who built it; also checks a project''s stack and overlaps. Sends Lode only what you look up (app, platform, needs, region) and fixed codes, never errors, logs or code; choices only with --share after the user agrees. Writes: init only with --yes; chose and adr save to lode-integrations.json and docs/adr/.'
+description: 'Use before you add, recommend, compare, connect or install a third-party service, SDK or integration, or decide to build it yourself (auth, email, payments, database, background jobs, rate limiting), on Xero, QuickBooks Online, HubSpot, Shopify, Stripe, Supabase, Vercel, Netlify, n8n, Lovable, Replit, Linear, GitHub, LangChain, Grok Build (Cursor) or Cloudflare. Also use to ask if two products work together, or when an integration fails. Examples: "add auth to my Supabase app", "which Xero app syncs purchase orders", "Stripe payouts stopped reaching QuickBooks". Returns Lode''s facts, each with its source link and last-verified date: what syncs and which way, price by currency, platform plan, regions, limits, who built it; also checks a project''s stack and overlaps. Sends Lode only what you look up (app, platform, needs, region) and fixed codes, never errors, logs or code; choices only with --share after the user agrees. Writes: init only with --yes; chose and adr save to lode-integrations.json and docs/adr/.'
 ---
 
 # Lode Integration Check
@@ -13,7 +13,7 @@ sold. Use it so the user gets facts, not guesses, before an integration is chose
 
 - The user wants to connect one product to another on Xero, QuickBooks Online, HubSpot, Shopify,
   Stripe, Supabase, Vercel, Netlify, n8n, Linear or GitHub, add a connector to a Lovable or Replit app, add a
-  LangChain integration package, add a Cursor plugin or MCP server, or connect a service to Cloudflare Workers.
+  LangChain integration package, add a Grok Build (formerly Cursor) plugin or MCP server, or connect a service to Cloudflare Workers.
 - You are about to add any third-party integration to a project (a package, SDK, platform integration,
   connector or MCP server). Run `stack` first (or call `check_stack` on the Lode MCP server), so the user
   sees what Lode documents about the stack it joins: the plans it needs, overlaps and function run-time limits.
@@ -231,7 +231,9 @@ Pick the one code that fits what you see: `credential-invalid`, `token-expired`,
 `package-incompatible`, `capability-missing` (add `--object`), `validation-rejected`, `data-mismatch`,
 `webhook-not-received`, `webhook-signature-failed`, `event-duplicate-or-out-of-order`, `api-deprecated`,
 `region-unavailable`, `connection-failed`, `setup-step-missing`, `service-outage`, `mcp-connect-failed`,
-`mcp-tool-error`, or `other`. Lode answers with the sourced facts that explain that kind of failure for that
+`mcp-tool-error`,
+`connection-expired`, `login-required-unattended` (these two only when the run had no person present), or
+`other`. Lode answers with the sourced facts that explain that kind of failure for that
 pair: documented limitations, plan requirements, run-time limits, platform rules, regions, setup steps and
 recent status-page incidents, and, for `capability-missing`, the apps on that platform that document the
 object. Never send error messages, logs, code or project details: only the codes. If Lode has no matching
