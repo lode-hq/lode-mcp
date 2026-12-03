@@ -1,6 +1,6 @@
 # Lode plugin for Grok Build
 
-[Lode](https://trylode.io) is an independent, source-linked database of facts about apps that integrate with **Cloudflare, Cursor, GitHub, HubSpot, LangChain, Linear, Lovable, n8n, Netlify, QuickBooks Online, Replit, Shopify, Stripe, Supabase, Vercel and Xero**: what syncs and in which direction, prices by currency, the platform plan needed, regions and known limitations. Every fact links to the page it came from and carries a last-verified date. Rankings are never sold.
+[Lode](https://trylode.io) is an independent, source-linked database of facts about apps that integrate with **Cloudflare, Grok Build (formerly Cursor), GitHub, HubSpot, LangChain, Linear, Lovable, n8n, Netlify, QuickBooks Online, Replit, Shopify, Stripe, Supabase, Vercel and Xero**: what syncs and in which direction, prices by currency, the platform plan needed, regions and known limitations. Every fact links to the page it came from and carries a last-verified date. Rankings are never sold.
 
 ## Installation
 

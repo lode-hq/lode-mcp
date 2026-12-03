@@ -1,6 +1,6 @@
 {
   "name": "Integration failure codes",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "CC-BY-4.0",
   "attribution": "Integration failure codes by Lode (https://trylode.io), CC BY 4.0",
   "rules": [
@@ -217,6 +217,20 @@
       "group": "other",
       "label": "None of the above",
       "definition": "A failure that fits no code above."
+    },
+    {
+      "code": "connection-expired",
+      "group": "access",
+      "label": "A scheduled or unattended run lost its connection: a token or grant ran out",
+      "definition": "A scheduled, background or agent-run job that worked before lost its connection while no person was present, because an access token, refresh token or user grant ran out, rotated or was revoked, and nobody was there to reconnect.",
+      "signs": "The job ran unattended (a schedule, a queue, a cron job, an agent with no user in the loop) and now gets 401, `invalid_grant`, \"token expired\", \"refresh token is invalid\" or \"reconnect your account\", often after a fixed number of days."
+    },
+    {
+      "code": "login-required-unattended",
+      "group": "access",
+      "label": "A person had to sign in or pass MFA while nobody was there",
+      "definition": "A scheduled, background or agent-run job stopped because a person had to sign in, approve a device, solve a challenge or pass multi-factor authentication, and no person was there.",
+      "signs": "The run halts at a sign-in page, an MFA or one-time-code prompt, a device approval, a CAPTCHA or \"interactive login required\", with no error from the API itself."
     }
   ],
   "tie_breaks": [
@@ -403,6 +417,22 @@
         "mcp-tool-error"
       ],
       "rule": "Did `initialize` succeed? No: connect-failed. Yes, but tools are missing or fail: tool-error."
+    },
+    {
+      "pair": "token-expired vs connection-expired",
+      "codes": [
+        "token-expired",
+        "connection-expired"
+      ],
+      "rule": "Was a person present when it stopped working? A run with nobody there (scheduled, background, agent): connection-expired. A person using it: token-expired."
+    },
+    {
+      "pair": "authorize-failed vs login-required-unattended",
+      "codes": [
+        "authorize-failed",
+        "login-required-unattended"
+      ],
+      "rule": "Is someone setting it up now? The flow can't finish while a person is there: authorize-failed. A run with nobody there stops at a sign-in, MFA or approval: login-required-unattended."
     },
     {
       "pair": "mcp-tool-error vs product codes",
