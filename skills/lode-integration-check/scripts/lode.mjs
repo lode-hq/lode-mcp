@@ -25,7 +25,7 @@
 //                                             why an integration fails: Lode's sourced facts for that kind of failure
 //   node lode.mjs watch [--share] [--project-code]   ask Lode to watch the kept integrations in lode-integrations.json (only with --share)
 //   node lode.mjs watch changes [--since d]   what changed in Lode for the watched integrations; watch stop deletes the watch
-//   node lode.mjs init [--client claude|cursor|all] [--yes] [--remove]
+//   node lode.mjs init [--client claude|cursor|vscode|gemini|codex|all] [--yes] [--remove]
 //                                             add Lode to this project so every teammate and sub-agent has it (shows the files first)
 //
 // What Lode receives: the app, platform and options in each request (for find and request: the needs,
@@ -1135,6 +1135,10 @@ export const RULES_MDC = rulesMdc(RULE);
 // Every block and rule file a released init has written, newest first.
 export const KNOWN_BLOCKS = [RULES_BLOCK, rulesBlock(RULE_V1)];
 export const KNOWN_MDCS = [RULES_MDC, rulesMdc(RULE_V1)];
+// LOD-306: the Codex server block (.codex/config.toml), for either address init writes.
+export const codexBlock = (u) => `# lode:mcp (added by lode init; npx trylode remove --yes takes it out)\n[mcp_servers.lode]\nurl = "${u}"\n`;
+export const KNOWN_TOMLS = [SETUP_URL, LODE_URL].map(codexBlock);
+export const INIT_CLIENTS = ['claude', 'cursor', 'vscode', 'gemini', 'codex', 'all'];
 async function initCmd({ client = 'all', yes = false, remove = false, gate = false, triage = false, verify = false, gateMode = 'warn', gateShared = false, rules = true, agentsMd = true, src = null } = {}) {
   const serverUrl = src === 'setup' ? SETUP_URL : LODE_URL;
   // The command the user or agent should run next: npx trylode's own when called through it (security review
@@ -1187,9 +1191,16 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     const count = (v) => (v && typeof v === 'object' ? (Array.isArray(v) ? v.reduce((a, x) => a + count(x), 0) : Object.entries(v).reduce((a, [, x]) => a + 1 + count(x), 0)) : 0);
     return keyCount === count(JSON.parse(text));
   };
+  // LOD-306 (Paul, 03-12-2026): VS Code/Copilot, Gemini CLI and Codex too. Each location and format is from the
+  // client's own docs (docs/specs/trylode-more-agents.md): VS Code's Copilot harness reads the workspace-root .mcp.json
+  // (mcpServers) and its older Local harness .vscode/mcp.json (servers); Gemini CLI reads .gemini/settings.json
+  // (mcpServers, httpUrl for streamable HTTP); Codex reads .codex/config.toml in a trusted project (handled below).
+  const on = (...c) => client === 'all' || c.includes(client);
   const targets = [];
-  if (client === 'all' || client === 'claude') targets.push({ file: '.mcp.json', entry: { type: 'http', url: serverUrl }, alts: [LODE_URL, SETUP_URL].map((u) => ({ type: 'http', url: u })) });
-  if (client === 'all' || client === 'cursor') targets.push({ file: path.join('.cursor', 'mcp.json'), entry: { url: serverUrl }, alts: [LODE_URL, SETUP_URL].map((u) => ({ url: u })) });
+  if (on('claude', 'vscode')) targets.push({ file: '.mcp.json', key: 'mcpServers', entry: { type: 'http', url: serverUrl }, alts: [LODE_URL, SETUP_URL].map((u) => ({ type: 'http', url: u })) });
+  if (on('cursor')) targets.push({ file: path.join('.cursor', 'mcp.json'), key: 'mcpServers', entry: { url: serverUrl }, alts: [LODE_URL, SETUP_URL].map((u) => ({ url: u })) });
+  if (on('vscode')) targets.push({ file: path.join('.vscode', 'mcp.json'), key: 'servers', entry: { type: 'http', url: serverUrl }, alts: [LODE_URL, SETUP_URL].map((u) => ({ type: 'http', url: u })) });
+  if (on('gemini')) targets.push({ file: path.join('.gemini', 'settings.json'), key: 'mcpServers', entry: { httpUrl: serverUrl }, alts: [LODE_URL, SETUP_URL].map((u) => ({ httpUrl: u })) });
   const here = path.dirname(url.fileURLToPath(import.meta.url));
   const skillSrc = path.resolve(here, '..');
   const skillRel = path.join('.claude', 'skills', 'lode-integration-check');
@@ -1206,18 +1217,18 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     text = rd.text;
     if (text != null) {
       try { cur = JSON.parse(text); } catch { cur = undefined; }
-      if (!cur || typeof cur !== 'object' || Array.isArray(cur) || (cur.mcpServers != null && (typeof cur.mcpServers !== 'object' || Array.isArray(cur.mcpServers)))) {
-        refused.push(`${t.file}: not plain JSON that lode init can safely edit (comments, trailing commas or another shape). Add this entry by hand under "mcpServers": "lode": ${JSON.stringify(t.entry)}`); continue;
+      if (!cur || typeof cur !== 'object' || Array.isArray(cur) || (cur[t.key] != null && (typeof cur[t.key] !== 'object' || Array.isArray(cur[t.key])))) {
+        refused.push(`${t.file}: not plain JSON that lode init can safely edit (comments, trailing commas or another shape). Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`); continue;
       }
-      if (!lossless(text)) { refused.push(`${t.file}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key). Add this entry by hand under "mcpServers": "lode": ${JSON.stringify(t.entry)}`); continue; }
+      if (!lossless(text)) { refused.push(`${t.file}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key). Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`); continue; }
     }
     const indent = (text?.match(/\n([ \t]+)"/) || [])[1] || 2;
-    const has = cur.mcpServers && Object.prototype.hasOwnProperty.call(cur.mcpServers, 'lode');
+    const has = cur[t.key] && Object.prototype.hasOwnProperty.call(cur[t.key], 'lode');
     const ours = (marker.added || []).find((a) => a.file === t.file);
     if (remove) {
-      if (has && (t.alts.some((a) => same(cur.mcpServers.lode, a)) || (ours && same(cur.mcpServers.lode, ours.entry)))) plan.push({ do: 'remove', file: t.file, f, cur, indent, created: !!ours?.created, st: rd.st, eol: /\r\n/.test(text ?? '') });
+      if (has && (t.alts.some((a) => same(cur[t.key].lode, a)) || (ours && same(cur[t.key].lode, ours.entry)))) plan.push({ do: 'remove', file: t.file, key: t.key, keyCreated: ours?.key_created === true, f, cur, indent, created: !!ours?.created, st: rd.st, eol: /\r\n/.test(text ?? '') });
       else if (has) refused.push(`${t.file}: its "lode" entry isn't the one lode init adds, so it was left alone.`);
-    } else if (!has) plan.push({ do: 'add', file: t.file, f, cur, indent, entry: t.entry, created: text == null, st: rd.st, eol: /\r\n/.test(text ?? '') });
+    } else if (!has) plan.push({ do: 'add', file: t.file, key: t.key, f, cur, indent, entry: t.entry, created: text == null, st: rd.st, eol: /\r\n/.test(text ?? '') });
   }
   const skillThere = fs.existsSync(path.join(skillDst, 'SKILL.md'));
   if (!safe(skillRel)) refused.push(`${skillRel}: it or a folder above it is a link, so lode init won't touch it.`);
@@ -1251,8 +1262,14 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   };
   if (rules || remove) {
     const ruleTargets = [];
-    if (remove || client === 'all' || client === 'claude') ruleTargets.push({ file: 'CLAUDE.md', kind: 'md', create: true }, { file: 'AGENTS.md', kind: 'md', create: agentsMd });
-    if (remove || client === 'all' || client === 'cursor') ruleTargets.push({ file: path.join('.cursor', 'rules', 'lode.mdc'), kind: 'mdc', create: true });
+    const want = (...c) => remove || on(...c);
+    // LOD-306: Codex and Copilot read AGENTS.md; Gemini CLI reads GEMINI.md by default. Copilot's own file gets the
+    // line only when AGENTS.md is left out (--no-agents-md), so no agent reads it twice. Grok's terminal rules: below.
+    if (want('claude')) ruleTargets.push({ file: 'CLAUDE.md', kind: 'md', create: true });
+    if (want('claude', 'vscode', 'codex')) ruleTargets.push({ file: 'AGENTS.md', kind: 'md', create: agentsMd });
+    if (want('cursor')) ruleTargets.push({ file: path.join('.cursor', 'rules', 'lode.mdc'), kind: 'mdc', create: true });
+    if (want('vscode') && (remove || !agentsMd)) ruleTargets.push({ file: path.join('.github', 'copilot-instructions.md'), kind: 'md', create: true });
+    if (want('gemini')) ruleTargets.push({ file: 'GEMINI.md', kind: 'md', create: true });
     for (const t of ruleTargets) {
       const f = path.join(cwd, t.file);
       const r = readRules(t.file);
@@ -1266,8 +1283,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
         if (text == null && !t.create) continue;
         if (text != null && (block || text.includes(RULE) || text.includes(RULE_V1))) continue;
         plan.push({ do: 'rules-add', file: t.file, f, text, st: r.st, kind: 'md' });
-      } else if (text == null) { if (!remove) plan.push({ do: 'rules-add', file: t.file, f, text, kind: 'mdc' }); }
-      else if (KNOWN_MDCS.some((m) => text === m || text === crlf(m))) { if (remove) plan.push({ do: 'rules-remove', file: t.file, f, text, st: r.st, kind: 'mdc' }); }
+      } else if (text == null) { if (!remove) plan.push({ do: 'rules-add', file: t.file, f, text, kind: t.kind }); }
+      else if (KNOWN_MDCS.some((m) => text === m || text === crlf(m))) { if (remove) plan.push({ do: 'rules-remove', file: t.file, f, text, st: r.st, kind: t.kind }); }
       else refused.push(`${t.file}: isn't the rule file lode init writes, so it was left alone.`);
     }
     // LOD-306 (Paul, 04-12-2026): Grok Build's terminal app (grok) does not read .mdc rules; it reads *.md in
@@ -1293,10 +1310,45 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       }
     }
   }
+  // LOD-306: Codex's project config is TOML, which init doesn't parse. It only ever creates the file with the fixed
+  // block, appends that block to an existing file that has no Lode server and no inline mcp_servers table (a table
+  // header appended there would be invalid), or takes out exactly that block. Anything else is left alone, with the
+  // lines to add by hand. Codex reads it only in a project the user has marked trusted.
+  if (on('codex')) {
+    const rel = path.join('.codex', 'config.toml');
+    const r = readRules(rel);
+    if (r.bad) { if (!remove || (() => { try { return !!fs.lstatSync(path.join(cwd, rel)); } catch { return false; } })()) refused.push(`${rel}: ${r.bad}`); }
+    else {
+      const text = r.text;
+      // Security review 04-12-2026: the block counts only at the start of a line, outside any multi-line string, and
+      // with nothing but blank or comment lines between it and the next table header (or the end), so taking it out
+      // can't move a line the user added under it onto another table. Remove only a block init recorded in its note.
+      const odd = (t) => ((t.match(/"""/g) || []).length % 2) || ((t.match(/'''/g) || []).length % 2);
+      const at = (b) => { const i = text.indexOf(b); if (i < 0 || (i > 0 && text[i - 1] !== '\n') || odd(text.slice(0, i))) return -1; return /^(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*(?:[ \t]*(?:#[^\r\n]*)?$|[ \t]*\[)/.test(text.slice(i + b.length)) ? i : -1; };
+      const block = text == null ? null : KNOWN_TOMLS.flatMap((b) => [crlf(b), b]).find((b) => at(b) >= 0);
+      const rest = block ? text.replace(block, '') : (text ?? '');
+      // TOML isn't parsed, so anything unusual is refused (the user gets the lines to add by hand): every mention of
+      // mcp_servers must be a plain [mcp_servers.<name>] header for a server other than lode; no arrays of tables, no
+      // \\u escapes, no unclosed multi-line string, no key named lode, no other copy of the marker.
+      const plainHeader = /^[ \t]*\[mcp_servers\.(?!lode[ \t.\]])[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\][ \t]*(?:#[^\r\n]*)?$/;
+      const clash = rest.split(/\r?\n/).some((l) => l.includes('mcp_servers') && !plainHeader.test(l)) || rest.includes('[[') || rest.includes('\\u') || rest.includes('\\U') || odd(rest) || /^[ \t]*["']?lode["']?[ \t]*[.=]/m.test(rest) || rest.includes('lode:mcp');
+      const byHand = `Add these lines by hand if you want Lode in Codex:\n${codexBlock(serverUrl)}`;
+      const noted = (marker.added || []).find((a) => a.file === rel);
+      if (remove) {
+        if (block && noted) plan.push({ do: 'rules-remove', file: rel, f: path.join(cwd, rel), text, st: r.st, kind: 'toml', block });
+        else if (noted || (text != null && text.includes('lode:mcp'))) refused.push(`${rel}: the "lode" block isn't where lode init put it, or lines were added under it, so it was left alone. Remove [mcp_servers.lode] by hand.`);
+      } else if (!block) {
+        if (clash) refused.push(`${rel}: has a "lode" server, an mcp_servers entry or TOML that lode init can't safely add to, so it was left alone. ${byHand}`);
+        else plan.push({ do: 'rules-add', file: rel, f: path.join(cwd, rel), text, st: r.st, kind: 'toml' });
+      }
+    }
+  }
   const refusedText = refused.length ? `\nNot changed:\n${refused.map((r) => `  ${r}`).join('\n')}` : '';
   if (!plan.length) return (remove ? 'Nothing to remove that lode init added.' : 'Lode is already set up in this project.') + refusedText;
   const lines = plan.map((p) => p.do === 'add' ? `  ${p.file}: ${p.created ? 'create it with' : 'add'} one entry "lode" -> ${serverUrl}${p.created ? '' : ' (other entries unchanged)'}`
     : p.do === 'remove' ? `  ${p.file}: remove the "lode" entry lode init added (other entries unchanged)${p.created ? '; delete the file if nothing else is left in it' : ''}`
+    : p.do === 'rules-add' && p.kind === 'toml' ? `  ${p.file}: ${p.text == null ? 'create it with' : 'add, at the end,'} one server "lode" -> ${serverUrl}${p.text == null ? '' : '; nothing else in the file changes'} (Codex reads it in a trusted project)`
+    : p.do === 'rules-remove' && p.kind === 'toml' ? `  ${p.file}: remove the "lode" server lode init added (nothing else in the file changes)`
     : p.do === 'rules-add' ? `  ${p.file}: ${p.text == null ? 'create it with' : 'add, at the end,'} the Lode rules line (the agent checks Lode before it adds an integration)${p.text == null ? '' : '; nothing else in the file changes'}`
     : p.do === 'rules-remove' ? `  ${p.file}: remove the Lode rules ${p.kind === 'md' ? 'line' : 'file'} lode init added${p.kind === 'md' ? ' (nothing else in the file changes)' : ''}`
     : p.do === 'copy-skill' ? `  ${p.file}/: copy the Lode Integration Check skill (SKILL.md, PERMISSIONS.md, scripts/lode.mjs; no dependencies, nothing runs on install)`
@@ -1309,20 +1361,21 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     fs.writeFileSync(p.f, p.eol ? out.replace(/\n/g, '\r\n') : out);
     // Check afterwards that every other entry is exactly as it was
     const back = JSON.parse(fs.readFileSync(p.f, 'utf8'));
-    for (const k of Object.keys(p.cur)) if (k !== 'mcpServers' && !same(back[k], p.cur[k])) throw new Error(`${p.file} changed unexpectedly`);
-    for (const k of Object.keys(p.cur.mcpServers || {})) if (k !== 'lode' && !same(back.mcpServers?.[k], p.cur.mcpServers[k])) throw new Error(`${p.file} changed unexpectedly`);
+    for (const k of Object.keys(p.cur)) if (k !== p.key && !same(back[k], p.cur[k])) throw new Error(`${p.file} changed unexpectedly`);
+    for (const k of Object.keys(p.cur[p.key] || {})) if (k !== 'lode' && !same(back[p.key]?.[k], p.cur[p.key][k])) throw new Error(`${p.file} changed unexpectedly`);
   };
   // The rules line: a new file is created with O_EXCL (never follows a link, never overwrites); an existing file is
   // opened without following a link, must still be the very file that was read (same inode, size and time), and is
   // only appended to; --remove writes back the text that was read minus the exact block, or deletes a file left empty.
   const failed = [];
+  const content = (kind) => (kind === 'mdc' ? RULES_MDC : kind === 'toml' ? codexBlock(serverUrl) : RULES_BLOCK);
   const unchanged = (fd, st) => { const s = fs.fstatSync(fd); return s.isFile() && s.ino === st.ino && s.dev === st.dev && s.size === st.size && s.mtimeMs === st.mtimeMs; };
   const rulesWrite = (p) => {
     if (!safe(p.file)) throw new Error('a link appeared');
     if (p.text == null) {
       fs.mkdirSync(path.dirname(p.f), { recursive: true });
       if (!safe(p.file)) throw new Error('a link appeared');
-      fs.writeFileSync(p.f, p.kind === 'mdc' ? RULES_MDC : RULES_BLOCK, { flag: 'wx' });
+      fs.writeFileSync(p.f, content(p.kind), { flag: 'wx' });
       return;
     }
     if (p.do === 'rules-add') {
@@ -1330,12 +1383,12 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       const fd = fs.openSync(p.f, fs.constants.O_WRONLY | fs.constants.O_APPEND | NOFOLLOW);
       try {
         if (!unchanged(fd, p.st)) throw new Error('changed while lode init ran');
-        fs.writeSync(fd, `${p.text.endsWith('\n') ? '' : eol}${eol}${eol === '\n' ? RULES_BLOCK : crlf(RULES_BLOCK)}`);
+        fs.writeSync(fd, `${p.text.endsWith('\n') ? '' : eol}${eol}${eol === '\n' ? content(p.kind) : crlf(content(p.kind))}`);
       } finally { fs.closeSync(fd); }
       return;
     }
     let next = '';
-    if (p.kind === 'md') {
+    if (p.kind === 'md' || p.kind === 'toml') {
       const lead = ['\r\n\r\n', '\n\n'].find((l) => p.text.includes(l + p.block));
       next = lead ? p.text.replace(lead + p.block, lead.slice(0, lead.length / 2)) : p.text.replace(p.block, '');
     }
@@ -1351,18 +1404,20 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   for (const p of plan) {
     if (p.do === 'add') {
       fs.mkdirSync(path.dirname(p.f), { recursive: true });
-      write(p, { ...p.cur, mcpServers: { ...(p.cur.mcpServers || {}), lode: p.entry } });
-      marker.added = [...(marker.added || []).filter((a) => a.file !== p.file), { file: p.file, created: p.created, entry: p.entry }];
+      write(p, { ...p.cur, [p.key]: { ...(p.cur[p.key] || {}), lode: p.entry } });
+      marker.added = [...(marker.added || []).filter((a) => a.file !== p.file), { file: p.file, created: p.created, entry: p.entry, ...(p.cur[p.key] == null && !p.created ? { key_created: true } : {}) }];
     }
     if (p.do === 'remove') {
-      const next = { ...p.cur, mcpServers: { ...p.cur.mcpServers } }; delete next.mcpServers.lode;
-      if (p.created && !Object.keys(next.mcpServers).length && Object.keys(next).length === 1) fs.rmSync(p.f); else write(p, next);
+      const next = { ...p.cur, [p.key]: { ...p.cur[p.key] } }; delete next[p.key].lode;
+      if (p.keyCreated && !Object.keys(next[p.key]).length) delete next[p.key];
+      if (p.created && !Object.keys(next[p.key] ?? {}).length && Object.keys(next).length === 1) fs.rmSync(p.f); else write(p, next);
       marker.added = (marker.added || []).filter((a) => a.file !== p.file);
     }
     if (p.do === 'rules-add' || p.do === 'rules-remove') {
       // A failure here is reported, never thrown, so the marker for the steps already done is still written
       try {
         rulesWrite(p);
+        if (p.kind === 'toml') marker.added = [...(marker.added || []).filter((a) => a.file !== p.file), ...(p.do === 'rules-add' ? [{ file: p.file, created: p.text == null, toml: true }] : [])];
         // Security review 04-12-2026: the .grok file is removed only when the marker says init created it
         if (p.kind === 'grok') { if (p.do === 'rules-add') marker.grok_rules = true; else delete marker.grok_rules; }
       } catch (e) { failed.push(`  ${p.file}: not changed (${e.code || e.message}).`); }
@@ -1606,7 +1661,7 @@ export async function main(argv) {
   }
   if (cmd === 'init') {
     const opts = { client: flag('--client'), yes: flag('--yes'), remove: flag('--remove'), gate: flag('--gate'), triage: flag('--triage'), verify: flag('--verify'), mode: flag('--mode'), shared: flag('--shared'), noRules: flag('--no-rules'), noAgentsMd: flag('--no-agents-md'), src: flag('--src') };
-    const client = ['claude', 'cursor', 'all'].includes(opts.client) ? opts.client : 'all';
+    const client = INIT_CLIENTS.includes(opts.client) ? opts.client : 'all';
     return initCmd({ client, yes: opts.yes === true, remove: opts.remove === true, gate: opts.gate === true, triage: opts.gate !== true && opts.triage === true, verify: opts.gate !== true && opts.triage !== true && opts.verify === true, gateMode: opts.mode === 'ask' ? 'ask' : 'warn', gateShared: opts.shared === true, rules: opts.noRules !== true, agentsMd: opts.noAgentsMd !== true, src: opts.src === 'setup' ? 'setup' : null });
   }
   if (cmd === 'watch') {
@@ -1625,7 +1680,7 @@ export async function main(argv) {
     return v.format(res, failOn);
   }
   if (cmd === 'platforms') return `Lode covers: ${Object.keys(PLATFORMS).join(', ')}. Facts are source-linked and dated; see https://trylode.io/methodology/`;
-  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs init --triage [--shared] [--yes] [--remove]\n  node lode.mjs init --verify [--shared] [--yes] [--remove]\n  node lode.mjs verify [--fail-on act|any|code,code] [--since YYYY-MM-DD]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs watch [--share] [--project-code] | watch changes [--since d] | watch stop\n  node lode.mjs platforms';
+  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|vscode|gemini|codex|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs init --triage [--shared] [--yes] [--remove]\n  node lode.mjs init --verify [--shared] [--yes] [--remove]\n  node lode.mjs verify [--fail-on act|any|code,code] [--since YYYY-MM-DD]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs watch [--share] [--project-code] | watch changes [--since d] | watch stop\n  node lode.mjs platforms';
 }
 
 // Run only when this very file is the entry point (security review 01-12-2026: endsWith('lode.mjs') also matched trylode.mjs).

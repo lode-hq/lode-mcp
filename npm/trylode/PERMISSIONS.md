@@ -6,13 +6,17 @@
 
 - `.mcp.json`: one `"lode"` server entry, `https://trylode.io/mcp?src=setup`. Other entries are unchanged.
 - `.cursor/mcp.json`: the same entry for Grok Build (formerly Cursor).
-- `CLAUDE.md` and `AGENTS.md` (each created if missing; `AGENTS.md` left out with `--no-agents-md`): one marked block with the Lode rules line, added at the end. Nothing else in the file changes.
+- `.vscode/mcp.json`: the same entry for VS Code (under `"servers"`). VS Code's Copilot reads the `.mcp.json` entry above.
+- `.gemini/settings.json`: the same entry for Gemini CLI (as `"httpUrl"`). Other settings are unchanged.
+- `.codex/config.toml`: one marked `[mcp_servers.lode]` block with the same address, added at the end, for Codex. Codex reads this file only in a project you have marked trusted. Setup doesn't parse TOML, so it adds the block only when every other mention of `mcp_servers` is a plain `[mcp_servers.<name>]` header for another server and the file has no arrays of tables, `\u` escapes, unclosed multi-line strings or `lode` key; otherwise the file is left alone and setup prints the lines to add by hand. `remove` takes the block out only if setup recorded adding it and nothing was added under it.
+- `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` (each created if missing; `AGENTS.md` left out with `--no-agents-md`): one marked block with the Lode rules line, added at the end. Nothing else in the file changes. Codex and Copilot read `AGENTS.md`; Gemini CLI reads `GEMINI.md`.
 - `.cursor/rules/lode.mdc`: the rules line as a Grok Build (formerly Cursor) rule.
+- Only with `--no-agents-md`: the rules line in `.github/copilot-instructions.md` (for Copilot), since Copilot would otherwise not get it.
 - `.grok/rules/lode.md`: the same rules line for Grok Build's terminal app, only when it won't be in `AGENTS.md` (with `--client cursor`, or `--no-agents-md` and no `AGENTS.md`).
 - `.claude/skills/lode-integration-check/`: a copy of the Lode Integration Check skill.
 - `.claude/lode-init.json`: a note of what was added, so `remove` can undo exactly that.
 
-`--no-rules` leaves the rules line out. `--client claude` or `--client cursor` writes for one client only.
+`--no-rules` leaves the rules line out (the server entries are still written). `--client` writes for one client only: `claude` writes `.mcp.json`, `CLAUDE.md` and `AGENTS.md`; `cursor` writes `.cursor/mcp.json`, `.cursor/rules/lode.mdc` and `.grok/rules/lode.md`; `--client vscode` writes `.mcp.json`, `.vscode/mcp.json` and `AGENTS.md` (`.github/copilot-instructions.md` instead with `--no-agents-md`); `--client gemini` writes `.gemini/settings.json` and `GEMINI.md`; `--client codex` writes `.codex/config.toml` and `AGENTS.md`. Each also copies the skill and writes the note. Lode Gate and the other hooks are added only with `--client claude` or no `--client`.
 
 ### Only with `--gate` (Lode Gate, Claude Code only, off unless you add it)
 
@@ -46,4 +50,4 @@ Setup and remove make no network requests. The `?src=setup` code in the server a
 
 ## Removes
 
-`npx trylode remove --yes` takes out only the entries, blocks, rule file, skill copy and Gate hook that setup added, and deletes a file only when nothing else is left in it. `npx trylode remove --gate --yes` takes out only Lode Gate.
+`npx trylode remove --yes` takes out only the entries, blocks, rule files, skill copy and Gate hook that setup added, and deletes a file only when nothing else is left in it. `npx trylode remove --gate --yes` takes out only Lode Gate.
