@@ -9,7 +9,7 @@ npx trylode setup --yes    # adds it
 
 It adds:
 
-1. **Lode's MCP server** to `.mcp.json` (Claude Code) and `.cursor/mcp.json` (Cursor). Hosted, no sign-in or API key.
+1. **Lode's MCP server** to `.mcp.json` (Claude Code) and `.cursor/mcp.json` (Grok Build, formerly Cursor). Hosted, no sign-in or API key.
 2. **The rules line** to `CLAUDE.md`, `AGENTS.md` (each created if missing; `--no-agents-md` leaves `AGENTS.md` out) and `.cursor/rules/lode.mdc`. This is the step that matters most: agents reliably use a tool their instructions file tells them about.
 3. **The Lode Integration Check skill** in `.claude/skills/`.
 

@@ -5,9 +5,9 @@
 ## Writes (only with `--yes`; without it, nothing is written)
 
 - `.mcp.json`: one `"lode"` server entry, `https://trylode.io/mcp?src=setup`. Other entries are unchanged.
-- `.cursor/mcp.json`: the same entry for Cursor.
+- `.cursor/mcp.json`: the same entry for Grok Build (formerly Cursor).
 - `CLAUDE.md` and `AGENTS.md` (each created if missing; `AGENTS.md` left out with `--no-agents-md`): one marked block with the Lode rules line, added at the end. Nothing else in the file changes.
-- `.cursor/rules/lode.mdc`: the rules line as a Cursor rule.
+- `.cursor/rules/lode.mdc`: the rules line as a Grok Build (formerly Cursor) rule.
 - `.claude/skills/lode-integration-check/`: a copy of the Lode Integration Check skill.
 - `.claude/lode-init.json`: a note of what was added, so `remove` can undo exactly that.
 
