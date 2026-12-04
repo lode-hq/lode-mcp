@@ -13,7 +13,8 @@ const USAGE = `Usage:
       Shows what it would add to this project, and adds it with --yes:
         .mcp.json and .cursor/mcp.json: one "lode" server entry (other entries unchanged)
         CLAUDE.md, AGENTS.md, .cursor/rules/lode.mdc: the Lode rules line (each created if missing;
-              --no-agents-md leaves AGENTS.md out)
+              --no-agents-md leaves AGENTS.md out); .grok/rules/lode.md for Grok Build's terminal app
+              when the line won't be in AGENTS.md
         .claude/skills/lode-integration-check/: the Lode Integration Check skill
       --gate  Also enables Lode Gate for Claude Code in .claude/settings.local.json (user-local, not shared).
               Injects Lode's facts into the agent's context before installing a known package; never blocks.
