@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // npx trylode setup (LOD-248, Paul approved 01-12-2026): puts Lode into this project for the coding agents that read it.
 // It is the Lode Integration Check skill's reviewed `init`, packaged: it writes Lode's MCP server (address tagged
-// ?src=setup), the rules line (CLAUDE.md, AGENTS.md, .cursor/rules/lode.mdc) and the skill, shows the plan
+// ?src=setup) for Claude Code, Grok Build (formerly Cursor), VS Code/Copilot, Gemini CLI and Codex (LOD-306), the rules
+// line (CLAUDE.md, AGENTS.md, GEMINI.md, .cursor/rules/lode.mdc) and the skill, shows the plan
 // first and writes only with --yes. It sends nothing to Lode. `npx trylode remove --yes` undoes only what it added.
 // With --gate (LOD-262) it also runs the skill's reviewed `init --gate` (warn mode, .claude/settings.local.json only).
 // With --verify it runs `init --verify` the same way (the Stop hook). `npx trylode verify` runs the check itself: in CI,
@@ -9,12 +10,13 @@
 // No dependencies, no install scripts. See PERMISSIONS.md.
 
 const USAGE = `Usage:
-  npx trylode setup [--yes] [--client claude|cursor|all] [--no-rules] [--no-agents-md] [--gate] [--triage] [--verify]
+  npx trylode setup [--yes] [--client claude|cursor|vscode|gemini|codex|all] [--no-rules] [--no-agents-md] [--gate] [--triage] [--verify]
       Shows what it would add to this project, and adds it with --yes:
-        .mcp.json and .cursor/mcp.json: one "lode" server entry (other entries unchanged)
-        CLAUDE.md, AGENTS.md, .cursor/rules/lode.mdc: the Lode rules line (each created if missing;
-              --no-agents-md leaves AGENTS.md out); .grok/rules/lode.md for Grok Build's terminal app
-              when the line won't be in AGENTS.md
+        .mcp.json, .cursor/mcp.json, .vscode/mcp.json, .gemini/settings.json: one "lode" server entry
+              (other entries unchanged); .codex/config.toml: one [mcp_servers.lode] block at the end
+        CLAUDE.md, AGENTS.md, GEMINI.md, .cursor/rules/lode.mdc: the Lode rules line (each created if missing;
+              --no-agents-md leaves AGENTS.md out and writes .github/copilot-instructions.md instead);
+              .grok/rules/lode.md for Grok Build's terminal app when the line won't be in AGENTS.md
         .claude/skills/lode-integration-check/: the Lode Integration Check skill
       --gate  Also enables Lode Gate for Claude Code in .claude/settings.local.json (user-local, not shared).
               Injects Lode's facts into the agent's context before installing a known package; never blocks.
@@ -53,8 +55,10 @@ for (let i = 1; i < argv.length; i++) {
   else if (a === '--gate') gate = true;
   else if (a === '--triage') triage = true;
   else if (a === '--verify') verify = true;
-  else if (a === '--client' && ['claude', 'cursor', 'all'].includes(argv[i + 1])) { client = argv[i + 1]; flags.push(a, argv[i + 1]); i++; }
+  else if (a === '--client' && ['claude', 'cursor', 'vscode', 'gemini', 'codex', 'all'].includes(argv[i + 1])) { client = argv[i + 1]; i++; }
 }
+// Only the --client kept here is passed on, so the files and the hooks always follow the same client (review 04-12-2026)
+if (client !== 'all') flags.push('--client', client);
 const yes = flags.includes('--yes') ? ['--yes'] : [];
 // A refusal (nothing changed because a file looked wrong) exits 2, so a script calling setup notices.
 const OK = /^(Done|Removed):|would (change|write) these files|already set up|already on in this project|Nothing to remove/;
@@ -65,7 +69,7 @@ async function steps() {
   if (cmd === 'setup') {
     const first = await run(['init', '--src', 'setup', ...flags]);
     if (!OK.test(first)) return { out: [first], ok: false };
-    if (client === 'cursor') return { out: [first, ...(gate || triage || verify ? ['Lode Gate, the failure hook and the verify hook are for Claude Code only, so they were ignored with --client cursor.'] : [])], ok: true };
+    if (client !== 'claude' && client !== 'all') return { out: [first, ...(gate || triage || verify ? [`Lode Gate, the failure hook and the verify hook are for Claude Code only, so they were ignored with --client ${client}.`] : [])], ok: true };
     if (gate || triage || verify) {
       const out = [first]; let ok = true;
       for (const [on, f] of [[gate, '--gate'], [triage, '--triage'], [verify, '--verify']]) if (on) { const g = await run(['init', f, '--src', 'setup', ...yes]); out.push(g); ok = ok && OK.test(g); }
