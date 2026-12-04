@@ -42,6 +42,9 @@ Setup and remove send nothing to Lode. What Lode Gate sends when it runs: PERMIS
 const GATE_OFFER = 'Optional for Claude Code: Lode Gate adds Lode\'s facts to your agent\'s context before installing a known package (never blocks). Enable with: npx trylode setup --gate --yes';
 // LOD-287 (Paul approved the wording 03-12-2026): the one line setup adds when the verify hook is not on.
 const VERIFY_OFFER = 'Optional for Claude Code: Lode verify checks this project\'s integrations against Lode\'s facts before the agent says it is done, and stops it once for each new finding. Enable with: npx trylode setup --verify --yes';
+// LOD-307 (Paul approved the wording 04-12-2026, plain address): adds Lode as a claude.ai connector for Claude chat and
+// desktop. Printed only; setup never runs it (it signs in to the user's claude.ai account).
+const CONNECTOR_OFFER = 'To use Lode in Claude chat and desktop, run: claude mcp add --web lode https://trylode.io/mcp';
 
 const argv = process.argv.slice(2);
 const cmd = argv[0];
@@ -73,12 +76,12 @@ async function steps() {
     if (gate || triage || verify) {
       const out = [first]; let ok = true;
       for (const [on, f] of [[gate, '--gate'], [triage, '--triage'], [verify, '--verify']]) if (on) { const g = await run(['init', f, '--src', 'setup', ...yes]); out.push(g); ok = ok && OK.test(g); }
-      return { out, ok };
+      return { out: [...out, CONNECTOR_OFFER], ok };
     }
     // Offer Gate and verify only when they aren't on yet (dry runs of the reviewed check; they write nothing)
     const dry = await run(['init', '--gate', '--src', 'setup']);
     const dryVerify = await run(['init', '--verify', '--src', 'setup']);
-    return { out: [first, ...(/already on in this project/.test(dry) ? [] : [GATE_OFFER]), ...(/already on in this project/.test(dryVerify) ? [] : [VERIFY_OFFER])], ok: true };
+    return { out: [first, ...(/already on in this project/.test(dry) ? [] : [GATE_OFFER]), ...(/already on in this project/.test(dryVerify) ? [] : [VERIFY_OFFER]), CONNECTOR_OFFER], ok: true };
   }
   if (cmd === 'remove') {
     // Each hook first (only the ones that are on are reported), then the rest unless only hooks were named
