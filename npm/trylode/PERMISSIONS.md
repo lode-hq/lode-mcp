@@ -8,6 +8,7 @@
 - `.cursor/mcp.json`: the same entry for Grok Build (formerly Cursor).
 - `CLAUDE.md` and `AGENTS.md` (each created if missing; `AGENTS.md` left out with `--no-agents-md`): one marked block with the Lode rules line, added at the end. Nothing else in the file changes.
 - `.cursor/rules/lode.mdc`: the rules line as a Grok Build (formerly Cursor) rule.
+- `.grok/rules/lode.md`: the same rules line for Grok Build's terminal app, only when it won't be in `AGENTS.md` (with `--client cursor`, or `--no-agents-md` and no `AGENTS.md`).
 - `.claude/skills/lode-integration-check/`: a copy of the Lode Integration Check skill.
 - `.claude/lode-init.json`: a note of what was added, so `remove` can undo exactly that.
 

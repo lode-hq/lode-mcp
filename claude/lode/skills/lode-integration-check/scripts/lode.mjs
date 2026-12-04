@@ -1270,13 +1270,35 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       else if (KNOWN_MDCS.some((m) => text === m || text === crlf(m))) { if (remove) plan.push({ do: 'rules-remove', file: t.file, f, text, st: r.st, kind: 'mdc' }); }
       else refused.push(`${t.file}: isn't the rule file lode init writes, so it was left alone.`);
     }
+    // LOD-306 (Paul, 04-12-2026): Grok Build's terminal app (grok) does not read .mdc rules; it reads *.md in
+    // .grok/rules/ and AGENTS.md (docs.grok.com/build/agents-window/rules.md, read 04-12-2026). So when the rules line
+    // won't be in AGENTS.md after this run (--client cursor, or --no-agents-md with no AGENTS.md), init also writes
+    // .grok/rules/lode.md: the same block, as the whole file. Created only if missing; removed only if unchanged and the
+    // marker (.claude/lode-init.json, grok_rules) says init created it.
+    if (remove || client === 'all' || client === 'cursor') {
+      const grokRel = path.join('.grok', 'rules', 'lode.md');
+      const isOurs = (x) => KNOWN_BLOCKS.some((b) => x === b || x === crlf(b));
+      let covered = plan.some((p) => p.do === 'rules-add' && p.file === 'AGENTS.md');
+      if (!remove && !covered) {
+        const a = readRules('AGENTS.md');
+        covered = !a.bad && a.text != null && (a.text.includes(RULE) || a.text.includes(RULE_V1));
+      }
+      const g = readRules(grokRel);
+      const exists = (() => { try { return !!fs.lstatSync(path.join(cwd, grokRel)); } catch { return false; } })();
+      if (g.bad) { if (exists || (!remove && !covered)) refused.push(`${grokRel}: ${g.bad}`); }
+      else if (remove) { if (g.text != null && isOurs(g.text) && marker.grok_rules === true) plan.push({ do: 'rules-remove', file: grokRel, f: path.join(cwd, grokRel), text: g.text, st: g.st, kind: 'grok' }); }
+      else if (!covered) {
+        if (g.text == null) plan.push({ do: 'rules-add', file: grokRel, f: path.join(cwd, grokRel), text: null, kind: 'grok' });
+        else if (!isOurs(g.text)) refused.push(`${grokRel}: isn't the rule file lode init writes, so it was left alone.`);
+      }
+    }
   }
   const refusedText = refused.length ? `\nNot changed:\n${refused.map((r) => `  ${r}`).join('\n')}` : '';
   if (!plan.length) return (remove ? 'Nothing to remove that lode init added.' : 'Lode is already set up in this project.') + refusedText;
   const lines = plan.map((p) => p.do === 'add' ? `  ${p.file}: ${p.created ? 'create it with' : 'add'} one entry "lode" -> ${serverUrl}${p.created ? '' : ' (other entries unchanged)'}`
     : p.do === 'remove' ? `  ${p.file}: remove the "lode" entry lode init added (other entries unchanged)${p.created ? '; delete the file if nothing else is left in it' : ''}`
     : p.do === 'rules-add' ? `  ${p.file}: ${p.text == null ? 'create it with' : 'add, at the end,'} the Lode rules line (the agent checks Lode before it adds an integration)${p.text == null ? '' : '; nothing else in the file changes'}`
-    : p.do === 'rules-remove' ? `  ${p.file}: remove the Lode rules ${p.kind === 'mdc' ? 'file' : 'line'} lode init added${p.kind === 'md' ? ' (nothing else in the file changes)' : ''}`
+    : p.do === 'rules-remove' ? `  ${p.file}: remove the Lode rules ${p.kind === 'md' ? 'line' : 'file'} lode init added${p.kind === 'md' ? ' (nothing else in the file changes)' : ''}`
     : p.do === 'copy-skill' ? `  ${p.file}/: copy the Lode Integration Check skill (SKILL.md, PERMISSIONS.md, scripts/lode.mjs; no dependencies, nothing runs on install)`
     : `  ${p.file}/: delete the skill files lode init copied, if unchanged`);
   if (!remove) lines.push(`  ${markerRel}: a small note of what lode init added, so --remove undoes only that`);
@@ -1339,7 +1361,11 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     }
     if (p.do === 'rules-add' || p.do === 'rules-remove') {
       // A failure here is reported, never thrown, so the marker for the steps already done is still written
-      try { rulesWrite(p); } catch (e) { failed.push(`  ${p.file}: not changed (${e.code || e.message}).`); }
+      try {
+        rulesWrite(p);
+        // Security review 04-12-2026: the .grok file is removed only when the marker says init created it
+        if (p.kind === 'grok') { if (p.do === 'rules-add') marker.grok_rules = true; else delete marker.grok_rules; }
+      } catch (e) { failed.push(`  ${p.file}: not changed (${e.code || e.message}).`); }
     }
     if (p.do === 'copy-skill') {
       marker.skill_files = {};
@@ -1365,7 +1391,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       marker.skill_files = {};
     }
   }
-  if ((marker.added || []).length || Object.keys(marker.skill_files || {}).length || Object.values(HOOK_KINDS).some((k) => marker[k.key] || Object.keys(marker[k.filesKey] || {}).length)) { fs.mkdirSync(path.dirname(markerFile), { recursive: true }); fs.writeFileSync(markerFile, JSON.stringify(marker, null, 2) + '\n'); }
+  if ((marker.added || []).length || Object.keys(marker.skill_files || {}).length || marker.grok_rules === true || Object.values(HOOK_KINDS).some((k) => marker[k.key] || Object.keys(marker[k.filesKey] || {}).length)) { fs.mkdirSync(path.dirname(markerFile), { recursive: true }); fs.writeFileSync(markerFile, JSON.stringify(marker, null, 2) + '\n'); }
   else { try { fs.rmSync(markerFile); } catch { /* none */ } }
   return `${remove ? 'Removed' : 'Done'}:\n${lines.join('\n')}${refusedText}${failed.length ? `\nFailed:\n${failed.join('\n')}` : ''}\n${remove ? '' : 'Commit these files so teammates and sub-agents in this project have Lode. Undo with: ' + runCmd(true) + ' --yes\n'}Nothing was sent to Lode.`;
 }
