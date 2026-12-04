@@ -900,6 +900,50 @@ const GATE_FILES_LIST = ['SKILL.md', 'PERMISSIONS.md', 'scripts/lode.mjs', 'scri
 // Security review 02-12-2026 (LOD-262): every project file gateInit reads is untrusted, so it is read the way init reads
 // (readSafe): a regular file with one name, at most 1 MB, opened without following a link or blocking (a FIFO or a
 // link to /dev/zero used to hang remove), checked again once open. { text } | { text: null } when absent | { bad }.
+// Security review 04-12-2026 (LOD-306, finding 6): setup's JSON files and its note are written without ever following a
+// link. Each folder on the way is made one level at a time and must be a plain folder; a new file is created with O_EXCL
+// and O_NOFOLLOW, an existing one is opened with O_NOFOLLOW and must still be the very file that was read (same inode,
+// one name); and after opening, the folder must still resolve to the same place inside the project, so a folder swapped
+// for a link between the check and the write is caught before anything is written. Re-review 04-12-2026: the opened file
+// must also still be the one at that name (same device and inode), so a swap there and back is caught too; on any doubt
+// the file is emptied through its own descriptor and removed only if the name still points at that very file (never an
+// unlink that could follow a new link). On Linux the opened file's real path comes from the kernel (/proc/self/fd), so
+// Lode's text is written only into a file inside the project. Residual, accepted (Node has no openat): a same-user
+// process racing setup can still leave an empty file outside the project (created, then emptied), and, outside Linux
+// only, one that swaps a folder several times between single system calls could get the text written outside. It can
+// never truncate or overwrite a file that already existed (O_EXCL, and the inode check for existing files).
+export function writeInProject(fs, path, cwd, rel, text, st = null) {
+  const dirs = rel.split(/[\\/]/).slice(0, -1);
+  let d = cwd;
+  for (const part of dirs) {
+    d = path.join(d, part);
+    let s; try { s = fs.lstatSync(d); } catch { fs.mkdirSync(d); s = fs.lstatSync(d); }
+    if (s.isSymbolicLink() || !s.isDirectory()) throw new Error(`${rel}: a folder on its path is a link or not a folder`);
+  }
+  const f = path.join(cwd, rel), C = fs.constants, NF = C.O_NOFOLLOW ?? 0;
+  const fd = st ? fs.openSync(f, C.O_WRONLY | NF | (C.O_NONBLOCK ?? 0)) : fs.openSync(f, C.O_WRONLY | C.O_CREAT | C.O_EXCL | NF, 0o644);
+  let s, moved = false;
+  try {
+    s = fs.fstatSync(fd);
+    if (!s.isFile() || s.nlink > 1 || (st && (s.ino !== st.ino || s.dev !== st.dev))) throw new Error(`${rel} changed while init ran`);
+    // Where the opened file really is. On Linux the kernel says so (/proc/self/fd), which no later swap can change.
+    // Elsewhere: the folder must resolve inside the project both before and after the name is checked against the file.
+    const inside = () => fs.realpathSync(path.dirname(f)) === path.join(cwd, ...dirs);
+    const atName = () => { try { const n = fs.lstatSync(f); return n.isFile() && n.ino === s.ino && n.dev === s.dev; } catch { return false; } };
+    let kernel = null; try { kernel = fs.readlinkSync(`/proc/self/fd/${fd}`); } catch { /* not Linux */ }
+    const ok = kernel != null ? kernel === f && atName() : inside() && atName() && inside();
+    if (!ok) { moved = true; throw new Error(`${rel}: a folder on its path changed while init ran`); }
+    if (st) fs.ftruncateSync(fd, 0);
+    fs.writeSync(fd, text, 0);
+  } finally {
+    if (moved && !st) {
+      try { fs.ftruncateSync(fd, 0); } catch { /* nothing was written */ }
+      try { const n = fs.lstatSync(f); if (n.isFile() && n.ino === s.ino && n.dev === s.dev && n.nlink === 1) fs.unlinkSync(f); } catch { /* gone or not ours */ }
+    }
+    fs.closeSync(fd);
+  }
+}
+const markerSt = (fs, f) => { try { const s = fs.lstatSync(f); return s.isFile() ? s : null; } catch { return null; } };
 function gateReadText(fs, f) {
   let st; try { st = fs.lstatSync(f); } catch (e) { return e.code === 'ENOENT' ? { text: null } : { bad: `can't be read (${e.code}).` }; }
   if (!st.isFile()) return { bad: "not a plain file, so it won't be touched." };
@@ -1110,7 +1154,7 @@ async function gateInit({ yes = false, remove = false, mode = 'warn', shared = f
     }
   }
   const keep = (marker.added ?? []).length || Object.keys(marker.skill_files ?? {}).length || Object.values(HOOK_KINDS).some((k) => marker[k.key] || Object.keys(marker[k.filesKey] ?? {}).length);
-  if (keep) { fs.mkdirSync(path.dirname(markerFile), { recursive: true }); fs.writeFileSync(markerFile, JSON.stringify(marker, null, 2) + '\n'); }
+  if (keep) { writeInProject(fs, path, cwd, markerRel, JSON.stringify(marker, null, 2) + '\n', markerSt(fs, markerFile)); }
   else { try { fs.rmSync(markerFile); } catch { /* none */ } }
   return `${remove ? 'Removed' : 'Done'}:\n${lines.join('\n')}\n${remove ? '' : `${K.Name} is on for this project from the next Claude Code session. Turn it off with: ${gateCmd(true)}\n`}Nothing was sent to Lode.`;
 }
@@ -1356,11 +1400,10 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   if (!remove) lines.push(`  ${markerRel}: a small note of what lode init added, so --remove undoes only that`);
   if (!yes) return `lode init would ${remove ? 'change' : 'write'} these files in ${cwd}:\n${lines.join('\n')}${refusedText}\nNothing has been written and nothing is sent to Lode. If the user agrees, run: ${runCmd(remove)}${client !== 'all' ? ` --client ${client}` : ''}${!remove && !rules ? ' --no-rules' : ''}${!remove && rules && !agentsMd ? ' --no-agents-md' : ''} --yes${!remove && rules && plan.some((p) => p.do === 'rules-add') ? ` (add --no-rules to leave out the rules line${plan.some((p) => p.do === 'rules-add' && p.file === 'AGENTS.md' && p.text == null) ? ', or --no-agents-md to leave out the new AGENTS.md' : ''})` : ''}`;
   const write = (p, next) => {
-    if (p.st) { const now = fs.lstatSync(p.f); if (!now.isFile() || now.nlink > 1 || now.ino !== p.st.ino) throw new Error(`${p.file} changed while init ran`); }
     const out = JSON.stringify(next, null, p.indent) + '\n';
-    fs.writeFileSync(p.f, p.eol ? out.replace(/\n/g, '\r\n') : out);
-    // Check afterwards that every other entry is exactly as it was
-    const back = JSON.parse(fs.readFileSync(p.f, 'utf8'));
+    writeInProject(fs, path, cwd, p.file, p.eol ? out.replace(/\n/g, '\r\n') : out, p.st ?? null);
+    // Check that every other entry is exactly as it was in what was written
+    const back = JSON.parse(out);
     for (const k of Object.keys(p.cur)) if (k !== p.key && !same(back[k], p.cur[k])) throw new Error(`${p.file} changed unexpectedly`);
     for (const k of Object.keys(p.cur[p.key] || {})) if (k !== 'lode' && !same(back[p.key]?.[k], p.cur[p.key][k])) throw new Error(`${p.file} changed unexpectedly`);
   };
@@ -1373,9 +1416,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   const rulesWrite = (p) => {
     if (!safe(p.file)) throw new Error('a link appeared');
     if (p.text == null) {
-      fs.mkdirSync(path.dirname(p.f), { recursive: true });
-      if (!safe(p.file)) throw new Error('a link appeared');
-      fs.writeFileSync(p.f, content(p.kind), { flag: 'wx' });
+      // Re-review 04-12-2026: a new rules file is created by the same link-proof writer as the JSON files
+      writeInProject(fs, path, cwd, p.file, content(p.kind));
       return;
     }
     if (p.do === 'rules-add') {
@@ -1403,7 +1445,6 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   };
   for (const p of plan) {
     if (p.do === 'add') {
-      fs.mkdirSync(path.dirname(p.f), { recursive: true });
       write(p, { ...p.cur, [p.key]: { ...(p.cur[p.key] || {}), lode: p.entry } });
       marker.added = [...(marker.added || []).filter((a) => a.file !== p.file), { file: p.file, created: p.created, entry: p.entry, ...(p.cur[p.key] == null && !p.created ? { key_created: true } : {}) }];
     }
@@ -1446,7 +1487,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       marker.skill_files = {};
     }
   }
-  if ((marker.added || []).length || Object.keys(marker.skill_files || {}).length || marker.grok_rules === true || Object.values(HOOK_KINDS).some((k) => marker[k.key] || Object.keys(marker[k.filesKey] || {}).length)) { fs.mkdirSync(path.dirname(markerFile), { recursive: true }); fs.writeFileSync(markerFile, JSON.stringify(marker, null, 2) + '\n'); }
+  if ((marker.added || []).length || Object.keys(marker.skill_files || {}).length || marker.grok_rules === true || Object.values(HOOK_KINDS).some((k) => marker[k.key] || Object.keys(marker[k.filesKey] || {}).length)) { writeInProject(fs, path, cwd, markerRel, JSON.stringify(marker, null, 2) + '\n', markerSt(fs, markerFile)); }
   else { try { fs.rmSync(markerFile); } catch { /* none */ } }
   return `${remove ? 'Removed' : 'Done'}:\n${lines.join('\n')}${refusedText}${failed.length ? `\nFailed:\n${failed.join('\n')}` : ''}\n${remove ? '' : 'Commit these files so teammates and sub-agents in this project have Lode. Undo with: ' + runCmd(true) + ' --yes\n'}Nothing was sent to Lode.`;
 }
