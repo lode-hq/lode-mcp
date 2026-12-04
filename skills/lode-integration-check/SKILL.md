@@ -249,7 +249,7 @@ node scripts/lode.mjs init [--client claude|cursor|all]
 ```
 
 It shows the files it would change: one `lode` entry in `.mcp.json` (Claude Code) and/or
-`.cursor/mcp.json` (Cursor), a copy of this skill in `.claude/skills/`, and the Lode rules line (so the
+`.cursor/mcp.json` (Grok Build, formerly Cursor), a copy of this skill in `.claude/skills/`, and the Lode rules line (so the
 agent checks Lode before it adds an integration) at the end of `CLAUDE.md` and `AGENTS.md` (each created if
 missing), and as `.cursor/rules/lode.mdc`. Add `--no-rules` to leave the rules line out, or `--no-agents-md`
 to leave out `AGENTS.md`. It writes nothing until the
