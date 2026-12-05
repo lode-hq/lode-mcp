@@ -7,7 +7,17 @@ npx trylode setup          # shows what it would add
 npx trylode setup --yes    # adds it
 ```
 
-It adds:
+No setup needed to look something up. From any folder:
+
+```bash
+npx trylode find vercel --category email-delivery   # apps for a need on a platform, ranked by fit
+npx trylode check resend vercel                     # one app's facts on one platform
+npx trylode triage resend vercel --symptom rate-limited   # sourced facts behind a failure
+```
+
+Also `list`, `platforms`, `stack` (this folder's apps) and `overlap`. Each fact has its source link and last-verified date. Lookups write nothing and send Lode only what you look up.
+
+Setup adds:
 
 1. **Lode's MCP server** to `.mcp.json` (Claude Code and VS Code's Copilot), `.cursor/mcp.json` (Grok Build, formerly Cursor), `.vscode/mcp.json` (VS Code), `.gemini/settings.json` (Gemini CLI) and `.codex/config.toml` (Codex, in a trusted project). Hosted, no sign-in or API key.
 2. **The rules line** to `CLAUDE.md`, `AGENTS.md` (read by Codex and Copilot), `GEMINI.md` (each created if missing; `--no-agents-md` leaves `AGENTS.md` out) and `.cursor/rules/lode.mdc` (plus `.grok/rules/lode.md` for Grok Build's terminal app when the line won't be in `AGENTS.md`). This is the step that matters most: agents reliably use a tool their instructions file tells them about.

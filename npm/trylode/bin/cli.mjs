@@ -32,6 +32,16 @@ const USAGE = `Usage:
       code --fail-on lists (for CI); warn only without it. Sends package names on Lode's list and platform codes,
       with logging off (a verify run is counted by date and run code only). If Lode can't be reached it prints
       that and exits 0.
+  npx trylode find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]
+  npx trylode check <app> [platform]
+  npx trylode list <platform> [--category c] [--all]
+  npx trylode platforms
+  npx trylode stack [--framework f]
+  npx trylode overlap <platform> --apps "A,B"
+  npx trylode triage <app> <platform> --symptom <code> [--status 429]
+      Looks up Lode's facts from any folder, with nothing installed: which apps integrate with a platform, what
+      syncs and which way, price by currency, plan, regions and limits, each with its source and verified date.
+      Sends Lode only what you look up (app, platform, needs, region, symptom code). Writes nothing.
   npx trylode remove [--yes] [--gate] [--triage] [--verify]
       Takes out only what setup (or the skill's init) added.
       --gate  Removes only Lode Gate (leaves the rest of your Lode setup intact).
@@ -50,6 +60,32 @@ const CONNECTOR_OFFER = 'To use Lode in Claude chat and desktop, run: claude mcp
 
 const argv = process.argv.slice(2);
 const cmd = argv[0];
+
+// LOD-329: one-shot lookups, so any agent with a shell can ask Lode without setup. Only the skill's read commands pass
+// through; --share and --project-code are dropped, so these never send a choice or outcome and never write a file.
+const LOOKUPS = ['find', 'check', 'list', 'platforms', 'stack', 'overlap', 'triage'];
+const NEVER = new Set(['--share', '--project-code']);
+if (LOOKUPS.includes(cmd)) {
+  try {
+    // Counted as trylode, not as the installed skill (Paul's yes 05-12-2026): the skill's user agent plus "trylode;".
+    // Set before the import, because the skill reads LODE_UA once when it loads; a LODE_UA already set (tests) wins.
+    if (!process.env.LODE_UA) {
+      const { readFileSync } = await import('node:fs');
+      const v = /export const SKILL_VERSION = '([^']+)'/.exec(readFileSync(new URL('../skill/scripts/lode.mjs', import.meta.url), 'utf8'))?.[1];
+      if (v) process.env.LODE_UA = `lode-skill/${v} (trylode; +https://trylode.io/agents/)`;
+    }
+    const { main } = await import('../skill/scripts/lode.mjs');
+    const out = String(await main([cmd, ...argv.slice(1).filter((a) => !NEVER.has(a))]));
+    // A command missing its arguments gets the skill's usage, which lists commands trylode doesn't run: show ours
+    if (out.startsWith('Usage:')) { console.log(USAGE); process.exit(1); }
+    // The skill's hints name its own script; here the same lookups run as npx trylode <command>
+    console.log(out.replace(new RegExp(`node lode\\.mjs (${LOOKUPS.join('|')})\\b`, 'g'), 'npx trylode $1'));
+  } catch (e) {
+    console.error(`trylode: ${e.message}`);
+    process.exit(1);
+  }
+  process.exit(0);
+}
 // Only these flags are passed on; anything else is ignored. --gate is handled here (warn mode, this person only):
 // --shared and --mode are never passed through, so setup can't put the hook in a committed file (LOD-262).
 const flags = [];
