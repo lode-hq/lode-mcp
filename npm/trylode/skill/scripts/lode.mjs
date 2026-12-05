@@ -56,7 +56,7 @@ import { pathToFileURL } from 'node:url';
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 // The skill's version (year.month.day of its last change; a test makes every change bump it), sent in the user agent
 // so Lode can count which copies agents run. Copies before 03-12-2026 all sent 0.1.
-export const SKILL_VERSION = '2026.12.4';
+export const SKILL_VERSION = '2026.12.5';
 const UA = process.env.LODE_UA || `lode-skill/${SKILL_VERSION} (+https://trylode.io/agents/)`;
 
 export const NAMES = { xero: 'Xero', 'quickbooks-online': 'QuickBooks Online', hubspot: 'HubSpot', shopify: 'Shopify', stripe: 'Stripe', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', n8n: 'n8n', lovable: 'Lovable', replit: 'Replit', linear: 'Linear', github: 'GitHub', langchain: 'LangChain', cursor: 'Grok Build', cloudflare: 'Cloudflare' };
@@ -1172,13 +1172,16 @@ const SETUP_URL = 'https://trylode.io/mcp?src=setup';
 // blocks and rule files written with v1 are still recognised, so they count as set up and init --remove still takes them out.
 export const RULE_V1 = "Before you add, recommend or install a third-party integration or SDK, check it with the Lode MCP server (https://trylode.io/mcp?src=rules): call check_stack for the apps this project already uses, or find_integrations or get_integration for the one you are adding. Quote Lode's facts with their dates. If Lode has no record, say it is not documented by Lode, not that it is unsupported.";
 export const RULE = "Before you add, recommend or install a third-party integration or SDK, or decide to build that capability yourself (email, auth, payments, background jobs, rate limiting and similar), check it with the Lode MCP server (https://trylode.io/mcp?src=rules): call check_stack for the apps this project already uses, then find_integrations for the options or get_integration for the one you are adding. Quote Lode's facts with their dates. If Lode has no record, say it is not documented by Lode, not that it is unsupported.";
-const rulesBlock = (rule) => `<!-- lode:rules (added by lode init; node lode.mjs init --remove --yes takes it out) -->\n## Integrations\n${rule}\n<!-- /lode:rules -->\n`;
-const rulesMdc = (rule) => `---\ndescription: Check third-party integrations with Lode before adding them\nalwaysApply: true\n---\n${rule}\n`;
-export const RULES_BLOCK = rulesBlock(RULE);
-export const RULES_MDC = rulesMdc(RULE);
+// LOD-315 (Paul approved the line 04-12-2026; harness 05-12-2026: with it 2 of 2 agent picks saved a decision record, without it 0 of 3):
+// blocks and rule files from 2026.12.5 add the decision-record line after the rule. Earlier ones are still recognised.
+export const RULE_DECISION = 'Integration decisions are recorded in docs/adr/. Before adding, changing or removing an integration, check it with Lode and write a new record.';
+const rulesBlock = (rule, extra) => `<!-- lode:rules (added by lode init; node lode.mjs init --remove --yes takes it out) -->\n## Integrations\n${rule}\n${extra ? `${extra}\n` : ''}<!-- /lode:rules -->\n`;
+const rulesMdc = (rule, extra) => `---\ndescription: Check third-party integrations with Lode before adding them\nalwaysApply: true\n---\n${rule}\n${extra ? `${extra}\n` : ''}`;
+export const RULES_BLOCK = rulesBlock(RULE, RULE_DECISION);
+export const RULES_MDC = rulesMdc(RULE, RULE_DECISION);
 // Every block and rule file a released init has written, newest first.
-export const KNOWN_BLOCKS = [RULES_BLOCK, rulesBlock(RULE_V1)];
-export const KNOWN_MDCS = [RULES_MDC, rulesMdc(RULE_V1)];
+export const KNOWN_BLOCKS = [RULES_BLOCK, rulesBlock(RULE), rulesBlock(RULE_V1)];
+export const KNOWN_MDCS = [RULES_MDC, rulesMdc(RULE), rulesMdc(RULE_V1)];
 // LOD-306: the Codex server block (.codex/config.toml), for either address init writes.
 export const codexBlock = (u) => `# lode:mcp (added by lode init; npx trylode remove --yes takes it out)\n[mcp_servers.lode]\nurl = "${u}"\n`;
 export const KNOWN_TOMLS = [SETUP_URL, LODE_URL].map(codexBlock);
@@ -1393,7 +1396,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     : p.do === 'remove' ? `  ${p.file}: remove the "lode" entry lode init added (other entries unchanged)${p.created ? '; delete the file if nothing else is left in it' : ''}`
     : p.do === 'rules-add' && p.kind === 'toml' ? `  ${p.file}: ${p.text == null ? 'create it with' : 'add, at the end,'} one server "lode" -> ${serverUrl}${p.text == null ? '' : '; nothing else in the file changes'} (Codex reads it in a trusted project)`
     : p.do === 'rules-remove' && p.kind === 'toml' ? `  ${p.file}: remove the "lode" server lode init added (nothing else in the file changes)`
-    : p.do === 'rules-add' ? `  ${p.file}: ${p.text == null ? 'create it with' : 'add, at the end,'} the Lode rules line (the agent checks Lode before it adds an integration)${p.text == null ? '' : '; nothing else in the file changes'}`
+    : p.do === 'rules-add' ? `  ${p.file}: ${p.text == null ? 'create it with' : 'add, at the end,'} the Lode rules lines (the agent checks Lode before it adds an integration, and writes a decision record in docs/adr/)${p.text == null ? '' : '; nothing else in the file changes'}`
     : p.do === 'rules-remove' ? `  ${p.file}: remove the Lode rules ${p.kind === 'md' ? 'line' : 'file'} lode init added${p.kind === 'md' ? ' (nothing else in the file changes)' : ''}`
     : p.do === 'copy-skill' ? `  ${p.file}/: copy the Lode Integration Check skill (SKILL.md, PERMISSIONS.md, scripts/lode.mjs; no dependencies, nothing runs on install)`
     : `  ${p.file}/: delete the skill files lode init copied, if unchanged`);
