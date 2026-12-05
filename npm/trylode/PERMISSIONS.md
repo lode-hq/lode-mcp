@@ -14,9 +14,10 @@
 - Only with `--no-agents-md`: the rules line in `.github/copilot-instructions.md` (for Copilot), since Copilot would otherwise not get it.
 - `.grok/rules/lode.md`: the same rules line for Grok Build's terminal app, only when it won't be in `AGENTS.md` (with `--client cursor`, or `--no-agents-md` and no `AGENTS.md`).
 - `.claude/skills/lode-integration-check/`: a copy of the Lode Integration Check skill.
+- `.agents/skills/lode-integration-check/` (for Codex and Gemini CLI) and `.github/skills/lode-integration-check/` (for VS Code's Copilot): the same copy of the skill. Remove deletes only the files setup copied that are unchanged, and any folder left empty.
 - `.claude/lode-init.json`: a note of what was added, so `remove` can undo exactly that.
 
-`--no-rules` leaves the rules line out (the server entries are still written). `--client` writes for one client only: `claude` writes `.mcp.json`, `CLAUDE.md` and `AGENTS.md`; `cursor` writes `.cursor/mcp.json`, `.cursor/rules/lode.mdc` and `.grok/rules/lode.md`; `--client vscode` writes `.mcp.json`, `.vscode/mcp.json` and `AGENTS.md` (`.github/copilot-instructions.md` instead with `--no-agents-md`); `--client gemini` writes `.gemini/settings.json` and `GEMINI.md`; `--client codex` writes `.codex/config.toml` and `AGENTS.md`. Each also copies the skill and writes the note. Lode Gate and the other hooks are added only with `--client claude` or no `--client`.
+`--no-rules` leaves the rules line out (the server entries are still written). `--client` writes for one client only: `claude` writes `.mcp.json`, `CLAUDE.md` and `AGENTS.md`; `cursor` writes `.cursor/mcp.json`, `.cursor/rules/lode.mdc` and `.grok/rules/lode.md`; `--client vscode` writes `.mcp.json`, `.vscode/mcp.json` and `AGENTS.md` (`.github/copilot-instructions.md` instead with `--no-agents-md`); `--client gemini` writes `.gemini/settings.json` and `GEMINI.md`; `--client codex` writes `.codex/config.toml` and `AGENTS.md`. Each also copies the skill to `.claude/skills/` and writes the note; `vscode` also copies it to `.github/skills/`, and `gemini` and `codex` to `.agents/skills/`. Lode Gate and the other hooks are added only with `--client claude` or no `--client`.
 
 ### Only with `--gate` (Lode Gate, Claude Code only, off unless you add it)
 

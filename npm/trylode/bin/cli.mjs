@@ -17,7 +17,9 @@ const USAGE = `Usage:
         CLAUDE.md, AGENTS.md, GEMINI.md, .cursor/rules/lode.mdc: the Lode rules line (each created if missing;
               --no-agents-md leaves AGENTS.md out and writes .github/copilot-instructions.md instead);
               .grok/rules/lode.md for Grok Build's terminal app when the line won't be in AGENTS.md
-        .claude/skills/lode-integration-check/: the Lode Integration Check skill
+        .claude/skills/lode-integration-check/: the Lode Integration Check skill (Claude Code, Grok Build)
+        .agents/skills/lode-integration-check/: the same skill for Codex and Gemini CLI
+        .github/skills/lode-integration-check/: the same skill for VS Code's Copilot
       --gate  Also enables Lode Gate for Claude Code in .claude/settings.local.json (user-local, not shared).
               Injects Lode's facts into the agent's context before installing a known package; never blocks.
       --triage  Also enables the Lode failure hook for Claude Code in .claude/settings.local.json (user-local, not shared).
