@@ -65,18 +65,20 @@ const cmd = argv[0];
 // through; --share and --project-code are dropped, so these never send a choice or outcome and never write a file.
 const LOOKUPS = ['find', 'check', 'list', 'platforms', 'stack', 'overlap', 'triage'];
 const NEVER = new Set(['--share', '--project-code']);
-// What a lookup prints (LOD-329 clean-up). Lode's answer is untrusted text for the agent's terminal: control characters
-// (escape sequences included), C1 codes, zero-width and bidi marks are removed; tabs and line breaks stay. The skill's
-// hints for lookups name its own script, so they become npx trylode <command>; hints a lookup can't follow (record a
-// request, or run again with --share, which lookups drop) are left out rather than reworded.
-const UNSAFE = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+// What a lookup prints (LOD-329 clean-up). Lode's answer is untrusted text for the agent's terminal: it goes through the
+// bundled skill's `cleanOutput` (escape sequences, control, format, invisible and bidi characters removed; tabs and
+// line breaks stay; security review 05-12-2026). The skill's hints for lookups name its own script, so they become
+// npx trylode <command>; hints a lookup can't follow (record a request, or run again with --share, which lookups drop)
+// are left out rather than reworded.
 const CANT_FOLLOW = [/ If the user needs it, tell Lode \(with their agreement\): node lode\.mjs request [^\n]*/g, /\n*[^\n]*run this again with --share\.[^\n]*/g];
-function forLookup(text) {
-  let s = String(text).replace(/\r\n?/g, '\n').replace(/(?:\u001B\[|\u009B)[0-?]*[ -/]*[@-~]|\u001B[\]PX^_][^\u0007\u001B]*(?:\u0007|\u001B\\)?/g, '').replace(UNSAFE, '');
+function forLookup(text, clean) {
+  let s = clean(text);
   for (const re of CANT_FOLLOW) s = s.replace(re, '');
   return s.replace(new RegExp(`node lode\\.mjs (${LOOKUPS.join('|')})\\b`, 'g'), 'npx trylode $1');
 }
 if (LOOKUPS.includes(cmd)) {
+  // until the skill loads, a minimal filter: every Unicode control or format character except tab and line break
+  let clean = (t) => String(t).replace(/[^\P{C}\t\n]/gu, '');
   try {
     // Counted as trylode, not as the installed skill (Paul's yes 05-12-2026): the skill's user agent plus "trylode;".
     // Set before the import, because the skill reads LODE_UA once when it loads; a LODE_UA already set (tests) wins.
@@ -85,13 +87,14 @@ if (LOOKUPS.includes(cmd)) {
       const v = /export const SKILL_VERSION = '([^']+)'/.exec(readFileSync(new URL('../skill/scripts/lode.mjs', import.meta.url), 'utf8'))?.[1];
       if (v) process.env.LODE_UA = `lode-skill/${v} (trylode; +https://trylode.io/agents/)`;
     }
-    const { main } = await import('../skill/scripts/lode.mjs');
-    const out = String(await main([cmd, ...argv.slice(1).filter((a) => !NEVER.has(a))]));
+    const skill = await import('../skill/scripts/lode.mjs');
+    clean = skill.cleanOutput;
+    const out = String(await skill.main([cmd, ...argv.slice(1).filter((a) => !NEVER.has(a))]));
     // A command missing its arguments gets the skill's usage, which lists commands trylode doesn't run: show ours
     if (out.startsWith('Usage:')) { console.log(USAGE); process.exit(1); }
-    console.log(forLookup(out));
+    console.log(forLookup(out, clean));
   } catch (e) {
-    console.error(`trylode: ${e.message}`);
+    console.error(clean(`trylode: ${e.message}`));
     process.exit(1);
   }
   process.exit(0);
