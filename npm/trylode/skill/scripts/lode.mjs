@@ -56,7 +56,7 @@ import { pathToFileURL } from 'node:url';
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 // The skill's version (year.month.day of its last change; a test makes every change bump it), sent in the user agent
 // so Lode can count which copies agents run. Copies before 03-12-2026 all sent 0.1.
-export const SKILL_VERSION = '2026.12.5';
+export const SKILL_VERSION = '2026.12.6';
 const UA = process.env.LODE_UA || `lode-skill/${SKILL_VERSION} (+https://trylode.io/agents/)`;
 
 export const NAMES = { xero: 'Xero', 'quickbooks-online': 'QuickBooks Online', hubspot: 'HubSpot', shopify: 'Shopify', stripe: 'Stripe', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', n8n: 'n8n', lovable: 'Lovable', replit: 'Replit', linear: 'Linear', github: 'GitHub', langchain: 'LangChain', cursor: 'Grok Build', cloudflare: 'Cloudflare' };
@@ -1328,10 +1328,15 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
         if (lookalike) { refused.push(`${t.file}: has a lode:rules block that isn't the one lode init writes, so it was left alone.`); continue; }
         if (remove) { if (block) plan.push({ do: 'rules-remove', file: t.file, f, text, st: r.st, kind: 'md', block }); continue; }
         if (text == null && !t.create) continue;
+        // LOD-315 (Paul, 05-12-2026): an exact earlier Lode block is updated in place to the current one; nothing else changes
+        if (block && block !== RULES_BLOCK && block !== crlf(RULES_BLOCK)) { plan.push({ do: 'rules-upgrade', file: t.file, f, text, st: r.st, kind: 'md', next: text.replace(block, () => (block.includes('\r\n') ? crlf(RULES_BLOCK) : RULES_BLOCK)) }); continue; }
         if (text != null && (block || text.includes(RULE) || text.includes(RULE_V1))) continue;
         plan.push({ do: 'rules-add', file: t.file, f, text, st: r.st, kind: 'md' });
       } else if (text == null) { if (!remove) plan.push({ do: 'rules-add', file: t.file, f, text, kind: t.kind }); }
-      else if (KNOWN_MDCS.some((m) => text === m || text === crlf(m))) { if (remove) plan.push({ do: 'rules-remove', file: t.file, f, text, st: r.st, kind: t.kind }); }
+      else if (KNOWN_MDCS.some((m) => text === m || text === crlf(m))) {
+        if (remove) plan.push({ do: 'rules-remove', file: t.file, f, text, st: r.st, kind: t.kind });
+        else if (text !== RULES_MDC && text !== crlf(RULES_MDC)) plan.push({ do: 'rules-upgrade', file: t.file, f, text, st: r.st, kind: t.kind, next: text.includes('\r\n') ? crlf(RULES_MDC) : RULES_MDC });
+      }
       else refused.push(`${t.file}: isn't the rule file lode init writes, so it was left alone.`);
     }
     // LOD-306 (Paul, 04-12-2026): Grok Build's terminal app (grok) does not read .mdc rules; it reads *.md in
@@ -1354,6 +1359,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       else if (!covered) {
         if (g.text == null) plan.push({ do: 'rules-add', file: grokRel, f: path.join(cwd, grokRel), text: null, kind: 'grok' });
         else if (!isOurs(g.text)) refused.push(`${grokRel}: isn't the rule file lode init writes, so it was left alone.`);
+        else if (marker.grok_rules === true && g.text !== RULES_BLOCK && g.text !== crlf(RULES_BLOCK)) plan.push({ do: 'rules-upgrade', file: grokRel, f: path.join(cwd, grokRel), text: g.text, st: g.st, kind: 'grok', next: g.text.includes('\r\n') ? crlf(RULES_BLOCK) : RULES_BLOCK });
       }
     }
   }
@@ -1397,6 +1403,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     : p.do === 'rules-add' && p.kind === 'toml' ? `  ${p.file}: ${p.text == null ? 'create it with' : 'add, at the end,'} one server "lode" -> ${serverUrl}${p.text == null ? '' : '; nothing else in the file changes'} (Codex reads it in a trusted project)`
     : p.do === 'rules-remove' && p.kind === 'toml' ? `  ${p.file}: remove the "lode" server lode init added (nothing else in the file changes)`
     : p.do === 'rules-add' ? `  ${p.file}: ${p.text == null ? 'create it with' : 'add, at the end,'} the Lode rules lines (the agent checks Lode before it adds an integration, and writes a decision record in docs/adr/)${p.text == null ? '' : '; nothing else in the file changes'}`
+    : p.do === 'rules-upgrade' ? `  ${p.file}: update the Lode rules ${p.kind === 'md' ? 'block' : 'file'} an earlier lode init added to the current one, which adds the decision-record line${p.kind === 'md' ? ' (nothing else in the file changes)' : ''}`
     : p.do === 'rules-remove' ? `  ${p.file}: remove the Lode rules ${p.kind === 'md' ? 'line' : 'file'} lode init added${p.kind === 'md' ? ' (nothing else in the file changes)' : ''}`
     : p.do === 'copy-skill' ? `  ${p.file}/: copy the Lode Integration Check skill (SKILL.md, PERMISSIONS.md, scripts/lode.mjs; no dependencies, nothing runs on install)`
     : `  ${p.file}/: delete the skill files lode init copied, if unchanged`);
@@ -1433,7 +1440,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       return;
     }
     let next = '';
-    if (p.kind === 'md' || p.kind === 'toml') {
+    if (p.do === 'rules-upgrade') next = p.next;
+    else if (p.kind === 'md' || p.kind === 'toml') {
       const lead = ['\r\n\r\n', '\n\n'].find((l) => p.text.includes(l + p.block));
       next = lead ? p.text.replace(lead + p.block, lead.slice(0, lead.length / 2)) : p.text.replace(p.block, '');
     }
@@ -1457,13 +1465,13 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       if (p.created && !Object.keys(next[p.key] ?? {}).length && Object.keys(next).length === 1) fs.rmSync(p.f); else write(p, next);
       marker.added = (marker.added || []).filter((a) => a.file !== p.file);
     }
-    if (p.do === 'rules-add' || p.do === 'rules-remove') {
+    if (p.do === 'rules-add' || p.do === 'rules-remove' || p.do === 'rules-upgrade') {
       // A failure here is reported, never thrown, so the marker for the steps already done is still written
       try {
         rulesWrite(p);
         if (p.kind === 'toml') marker.added = [...(marker.added || []).filter((a) => a.file !== p.file), ...(p.do === 'rules-add' ? [{ file: p.file, created: p.text == null, toml: true }] : [])];
         // Security review 04-12-2026: the .grok file is removed only when the marker says init created it
-        if (p.kind === 'grok') { if (p.do === 'rules-add') marker.grok_rules = true; else delete marker.grok_rules; }
+        if (p.kind === 'grok') { if (p.do === 'rules-add') marker.grok_rules = true; else if (p.do === 'rules-remove') delete marker.grok_rules; }
       } catch (e) { failed.push(`  ${p.file}: not changed (${e.code || e.message}).`); }
     }
     if (p.do === 'copy-skill') {
