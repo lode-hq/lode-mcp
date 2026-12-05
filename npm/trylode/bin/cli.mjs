@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // npx trylode setup (LOD-248, Paul approved 01-12-2026): puts Lode into this project for the coding agents that read it.
 // It is the Lode Integration Check skill's reviewed `init`, packaged: it writes Lode's MCP server (address tagged
-// ?src=setup) for Claude Code, Grok Build (formerly Cursor), VS Code/Copilot, Gemini CLI and Codex (LOD-306), the rules
+// ?src=setup) for Claude Code, Grok Build (formerly Cursor), VS Code/Copilot, Gemini CLI and Codex (LOD-306), and
+// OpenCode (opencode.json, address tagged ?src=opencode; LOD-339), the rules
 // line (CLAUDE.md, AGENTS.md, GEMINI.md, .cursor/rules/lode.mdc) and the skill, shows the plan
 // first and writes only with --yes. It sends nothing to Lode. `npx trylode remove --yes` undoes only what it added.
 // With --gate (LOD-262) it also runs the skill's reviewed `init --gate` (warn mode, .claude/settings.local.json only).
@@ -10,10 +11,11 @@
 // No dependencies, no install scripts. See PERMISSIONS.md.
 
 const USAGE = `Usage:
-  npx trylode setup [--yes] [--client claude|cursor|vscode|gemini|codex|all] [--no-rules] [--no-agents-md] [--gate] [--triage] [--verify]
+  npx trylode setup [--yes] [--client claude|cursor|vscode|gemini|codex|opencode|all] [--no-rules] [--no-agents-md] [--gate] [--triage] [--verify]
       Shows what it would add to this project, and adds it with --yes:
         .mcp.json, .cursor/mcp.json, .vscode/mcp.json, .gemini/settings.json: one "lode" server entry
-              (other entries unchanged); .codex/config.toml: one [mcp_servers.lode] block at the end
+              (other entries unchanged); .codex/config.toml: one [mcp_servers.lode] block at the end;
+              opencode.json: one "lode" server under "mcp" > "servers" (other entries unchanged)
         CLAUDE.md, AGENTS.md, GEMINI.md, .cursor/rules/lode.mdc: the Lode rules line (each created if missing;
               --no-agents-md leaves AGENTS.md out and writes .github/copilot-instructions.md instead);
               .grok/rules/lode.md for Grok Build's terminal app when the line won't be in AGENTS.md
@@ -109,7 +111,7 @@ for (let i = 1; i < argv.length; i++) {
   else if (a === '--gate') gate = true;
   else if (a === '--triage') triage = true;
   else if (a === '--verify') verify = true;
-  else if (a === '--client' && ['claude', 'cursor', 'vscode', 'gemini', 'codex', 'all'].includes(argv[i + 1])) { client = argv[i + 1]; i++; }
+  else if (a === '--client' && ['claude', 'cursor', 'vscode', 'gemini', 'codex', 'opencode', 'all'].includes(argv[i + 1])) { client = argv[i + 1]; i++; }
 }
 // Only the --client kept here is passed on, so the files and the hooks always follow the same client (review 04-12-2026)
 if (client !== 'all') flags.push('--client', client);
