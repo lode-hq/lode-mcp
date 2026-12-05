@@ -56,7 +56,7 @@ import { pathToFileURL } from 'node:url';
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 // The skill's version (year.month.day of its last change; a test makes every change bump it), sent in the user agent
 // so Lode can count which copies agents run. Copies before 03-12-2026 all sent 0.1.
-export const SKILL_VERSION = '2026.12.7';
+export const SKILL_VERSION = '2026.12.8';
 const UA = process.env.LODE_UA || `lode-skill/${SKILL_VERSION} (+https://trylode.io/agents/)`;
 
 export const NAMES = { xero: 'Xero', 'quickbooks-online': 'QuickBooks Online', hubspot: 'HubSpot', shopify: 'Shopify', stripe: 'Stripe', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', n8n: 'n8n', lovable: 'Lovable', replit: 'Replit', linear: 'Linear', github: 'GitHub', langchain: 'LangChain', cursor: 'Grok Build', cloudflare: 'Cloudflare' };
@@ -709,7 +709,14 @@ export function parseGemfile(text) { return [...new Set([...String(text).matchAl
 export function parseGoMod(text) {
   const out = new Set();
   const t = String(text);
-  for (const m of t.matchAll(/^require\s+\(([\s\S]*?)\)/gm)) for (const l of m[1].split('\n')) { const p = l.trim().split(/\s+/)[0]; if (p && !p.startsWith('//')) out.add(p); }
+  // Each require block up to its first ")": found with indexOf, so an unclosed block can't make it slow (LOD-329 review)
+  const re = /^require\s+\(/gm;
+  for (let m; (m = re.exec(t));) {
+    const end = t.indexOf(')', re.lastIndex);
+    if (end < 0) break;
+    for (const l of t.slice(re.lastIndex, end).split('\n')) { const p = l.trim().split(/\s+/)[0]; if (p && !p.startsWith('//')) out.add(p); }
+    re.lastIndex = end + 1;
+  }
   for (const m of t.matchAll(/^require\s+([^\s(]+)\s+/gm)) out.add(m[1]);
   return [...out];
 }
@@ -717,11 +724,15 @@ export function parseGoMod(text) {
 export function parseEnvNames(text) { return [...new Set(String(text).split('\n').map((l) => (l.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/) || [])[1]).filter(Boolean))]; }
 
 export function readManifests(dir = process.cwd()) {
-  const read = (f) => { const p = join(dir, f); return existsSync(p) ? readFileSync(p, 'utf8') : null; };
+  try { dir = realpathSync(dir); } catch { /* a missing folder reads as empty below */ }
+  // Every file in a project is untrusted (LOD-329 review): plain files only, never through a link, at most 1 MB, opened
+  // without blocking, so a planted link, pipe or huge file is skipped instead of followed, hung on or loaded.
+  const read = (f) => readProjectFile(f, { cwd: dir }).text ?? null;
   const pkg = read('package.json'), req = read('requirements.txt'), py = read('pyproject.toml'), gem = read('Gemfile'), gomod = read('go.mod'), env = read('.env.example');
+  const plain = (f) => { if (viaLink(join(dir, f), dir)) return false; try { return lstatSync(join(dir, f)).isFile(); } catch { return false; } };
   return {
     npm: pkg ? parsePackageJson(pkg) : [], pypi: [...(req ? parseRequirements(req) : []), ...(py ? parsePyproject(py) : [])], gem: gem ? parseGemfile(gem) : [], go: gomod ? parseGoMod(gomod) : [],
-    env: env ? parseEnvNames(env) : [], files: MANIFESTS.filter((f) => existsSync(join(dir, f))).map((f) => f.split('\\').join('/')),
+    env: env ? parseEnvNames(env) : [], files: MANIFESTS.filter(plain).map((f) => f.split('\\').join('/')),
   };
 }
 
