@@ -88,7 +88,7 @@ if (LOOKUPS.includes(cmd)) {
       if (v) process.env.LODE_UA = `lode-skill/${v} (trylode; +https://trylode.io/agents/)`;
     }
     const skill = await import('../skill/scripts/lode.mjs');
-    clean = skill.cleanOutput;
+    clean = skill.cleanOutput ?? clean;
     const out = String(await skill.main([cmd, ...argv.slice(1).filter((a) => !NEVER.has(a))]));
     // A command missing its arguments gets the skill's usage, which lists commands trylode doesn't run: show ours
     if (out.startsWith('Usage:')) { console.log(USAGE); process.exit(1); }
