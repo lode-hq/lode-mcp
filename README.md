@@ -12,7 +12,7 @@ The Lode MCP server gives AI assistants and coding agents those facts directly, 
 
 ## Quick start: one command
 
-In your project's folder: `npx trylode setup`. It adds the Lode MCP server and the rules line for Claude Code, Grok Build (formerly Cursor), VS Code with Copilot, Gemini CLI and Codex, and the Lode skill for Claude Code. It shows the change first and writes only with `--yes`. `npx trylode remove --yes` undoes it ([what it reads and writes](npm/trylode/PERMISSIONS.md)).
+In your project's folder: `npx trylode setup`. It adds the Lode MCP server and the rules line for Claude Code, Grok Build (formerly Cursor), VS Code with Copilot, Gemini CLI and Codex, and the Lode skill for each of them. It shows the change first and writes only with `--yes`. `npx trylode remove --yes` undoes it ([what it reads and writes](npm/trylode/PERMISSIONS.md)).
 
 ### Other agents, or by hand
 

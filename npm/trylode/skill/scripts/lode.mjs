@@ -56,7 +56,7 @@ import { pathToFileURL } from 'node:url';
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 // The skill's version (year.month.day of its last change; a test makes every change bump it), sent in the user agent
 // so Lode can count which copies agents run. Copies before 03-12-2026 all sent 0.1.
-export const SKILL_VERSION = '2026.12.6';
+export const SKILL_VERSION = '2026.12.7';
 const UA = process.env.LODE_UA || `lode-skill/${SKILL_VERSION} (+https://trylode.io/agents/)`;
 
 export const NAMES = { xero: 'Xero', 'quickbooks-online': 'QuickBooks Online', hubspot: 'HubSpot', shopify: 'Shopify', stripe: 'Stripe', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', n8n: 'n8n', lovable: 'Lovable', replit: 'Replit', linear: 'Linear', github: 'GitHub', langchain: 'LangChain', cursor: 'Grok Build', cloudflare: 'Cloudflare' };
@@ -1219,13 +1219,14 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     try { const s2 = fs.fstatSync(fd); if (!s2.isFile() || s2.ino !== st.ino) return { bad: 'changed while being read.' }; return { text: fs.readFileSync(fd, 'utf8'), st }; } finally { fs.closeSync(fd); }
   };
   try { if (!fs.lstatSync(path.join(cwd, '.claude')).isDirectory()) return '.claude is not a folder, so lode init won\'t write there. Nothing was written.'; } catch { /* absent: created when needed */ }
+  const NEW_SKILL_KEYS = ['agents_skill_files', 'github_skill_files']; // LOD-328: the .agents and .github skill copies
   let marker = { added: [], skill_files: {} };
   const mr = readSafe(markerRel);
   if (mr.bad) return `${markerRel}: ${mr.bad} Nothing was written.`;
   if (mr.text != null) {
     let m; try { m = JSON.parse(mr.text); } catch { m = undefined; }
     const plainObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
-    if (!plainObj(m) || (m.added != null && !(Array.isArray(m.added) && m.added.every(plainObj))) || (m.skill_files != null && !plainObj(m.skill_files)))
+    if (!plainObj(m) || (m.added != null && !(Array.isArray(m.added) && m.added.every(plainObj))) || (m.skill_files != null && !plainObj(m.skill_files)) || NEW_SKILL_KEYS.some((k) => m[k] != null && !plainObj(m[k])) || (m.skill_dirs_created != null && !(Array.isArray(m.skill_dirs_created) && m.skill_dirs_created.every((x) => typeof x === 'string'))))
       return `${markerRel} isn't the note lode init writes, so nothing was changed. Nothing was written.`;
     marker = { added: [], skill_files: {}, ...m };
   }
@@ -1250,9 +1251,15 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   if (on('gemini')) targets.push({ file: path.join('.gemini', 'settings.json'), key: 'mcpServers', entry: { httpUrl: serverUrl }, alts: [LODE_URL, SETUP_URL].map((u) => ({ httpUrl: u })) });
   const here = path.dirname(url.fileURLToPath(import.meta.url));
   const skillSrc = path.resolve(here, '..');
-  const skillRel = path.join('.claude', 'skills', 'lode-integration-check');
-  const skillDst = path.join(cwd, skillRel);
   const SKILL_FILES = ['SKILL.md', 'PERMISSIONS.md', path.join('scripts', 'lode.mjs')];
+  // LOD-328 (Paul, 05-12-2026): the skill goes where each client reads skills, from the clients' own docs (read
+  // 05-12-2026). Claude Code: .claude/skills/. Codex's docs name .agents/skills/; Gemini CLI reads it or .gemini/skills/.
+  // VS Code names .github/skills/ as the Copilot harness's project location (its deprecated Local harness is documented
+  // as also reading .claude and .agents). Grok Build reads .claude/skills/ and .agents/skills/. Each copy has its own key in the marker (an older
+  // marker without the new keys is unchanged), a fixed folder and a fixed file list.
+  const skillSpots = [{ rel: path.join('.claude', 'skills', 'lode-integration-check'), key: 'skill_files', want: true },
+    { rel: path.join('.agents', 'skills', 'lode-integration-check'), key: 'agents_skill_files', want: on('codex', 'gemini') },
+    { rel: path.join('.github', 'skills', 'lode-integration-check'), key: 'github_skill_files', want: on('vscode') }];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const plan = [], refused = [];
   for (const t of targets) {
@@ -1277,10 +1284,16 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       else if (has) refused.push(`${t.file}: its "lode" entry isn't the one lode init adds, so it was left alone.`);
     } else if (!has) plan.push({ do: 'add', file: t.file, key: t.key, f, cur, indent, entry: t.entry, created: text == null, st: rd.st, eol: /\r\n/.test(text ?? '') });
   }
-  const skillThere = fs.existsSync(path.join(skillDst, 'SKILL.md'));
-  if (!safe(skillRel)) refused.push(`${skillRel}: it or a folder above it is a link, so lode init won't touch it.`);
-  else if (remove && Object.keys(marker.skill_files || {}).length) plan.push({ do: 'remove-skill', file: skillRel });
-  else if (!remove && !skillThere && path.resolve(skillSrc) !== path.resolve(skillDst)) plan.push({ do: 'copy-skill', file: skillRel });
+  for (const sp of skillSpots) {
+    const dst = path.join(cwd, sp.rel), noted = Object.keys(marker[sp.key] || {}).length > 0;
+    if (sp.key !== 'skill_files' && (remove ? !noted : !sp.want)) continue; // the .claude copy behaves as before LOD-328
+    const top = sp.rel.split(path.sep)[0];
+    const topBad = (() => { try { const st = fs.lstatSync(path.join(cwd, top)); return !st.isSymbolicLink() && !st.isDirectory(); } catch { return false; } })();
+    if (!safe(sp.rel)) refused.push(`${sp.rel}: it or a folder above it is a link, so lode init won't touch it.`);
+    else if (topBad) refused.push(`${sp.rel}: ${top} is not a folder, so lode init won't write there.`);
+    else if (remove) { if (noted) plan.push({ do: 'remove-skill', file: sp.rel, spot: sp }); }
+    else if (!fs.existsSync(path.join(dst, 'SKILL.md')) && path.resolve(skillSrc) !== path.resolve(dst)) plan.push({ do: 'copy-skill', file: sp.rel, spot: sp });
+  }
   // The rules line: one fixed block in CLAUDE.md and AGENTS.md (each created if missing; AGENTS.md left alone with
   // --no-agents-md, LOD-287, Paul 03-12-2026), and its own
   // Cursor rule file. A fixed list of files, never paths read from the marker; --remove takes out only the exact block
@@ -1475,30 +1488,50 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       } catch (e) { failed.push(`  ${p.file}: not changed (${e.code || e.message}).`); }
     }
     if (p.do === 'copy-skill') {
-      marker.skill_files = {};
-      for (const rel of SKILL_FILES) {
-        const from = path.join(skillSrc, rel), to = path.join(skillDst, rel);
-        if (!fs.existsSync(from) || !safe(path.join(skillRel, rel))) continue;
-        fs.mkdirSync(path.dirname(to), { recursive: true });
-        if (!safe(path.join(skillRel, rel))) continue;
-        try { fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL); } catch { continue; } // never over an existing file
-        marker.skill_files[rel] = hash(to);
+      const { rel: skillRel, key } = p.spot, skillDst = path.join(cwd, skillRel);
+      const copied = {};
+      // Security review 05-12-2026 (Low 1): note which of the fixed parent folders init itself creates, so --remove
+      // never takes away a .agents or .github folder (or its skills/) the user already had, even an empty one
+      if (key !== 'skill_files') {
+        const made = [path.dirname(path.dirname(skillRel)), path.dirname(skillRel)].filter((d) => !fs.existsSync(path.join(cwd, d)));
+        if (made.length) marker.skill_dirs_created = [...new Set([...(marker.skill_dirs_created || []), ...made])];
       }
+      try {
+        for (const rel of SKILL_FILES) {
+          const from = path.join(skillSrc, rel), to = path.join(skillDst, rel);
+          if (!fs.existsSync(from) || !safe(path.join(skillRel, rel))) continue;
+          fs.mkdirSync(path.dirname(to), { recursive: true });
+          if (!safe(path.join(skillRel, rel))) continue;
+          try { fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL); } catch { continue; } // never over an existing file
+          copied[rel] = hash(to);
+        }
+      } catch (e) { failed.push(`  ${skillRel}/: not all copied (${e.code || e.message}).`); }
+      marker[key] = copied;
     }
     if (p.do === 'remove-skill') {
       // Delete only files lode init copies (a fixed list, never a path read from the marker), inside the skill
       // folder, not through links, regular files only, and only if nobody has changed them (security review 30-11-2026)
-      for (const [rel, h] of Object.entries(marker.skill_files || {})) {
+      const { rel: skillRel, key } = p.spot, skillDst = path.join(cwd, skillRel);
+      let removed = 0;
+      for (const [rel, h] of Object.entries(marker[key] || {})) {
         if (!SKILL_FILES.includes(rel) || !safe(path.join(skillRel, rel))) continue;
         const f = path.join(skillDst, rel);
         if (!path.resolve(f).startsWith(path.resolve(skillDst) + path.sep)) continue;
-        try { if (fs.lstatSync(f).isFile() && hash(f) === h) fs.rmSync(f); } catch { /* already gone */ }
+        try { if (fs.lstatSync(f).isFile() && hash(f) === h) { fs.rmSync(f); removed++; } } catch { /* already gone */ }
       }
-      for (const d of [path.join(skillDst, 'scripts'), skillDst]) { try { if (!fs.lstatSync(d).isSymbolicLink() && !fs.readdirSync(d).length) fs.rmdirSync(d); } catch { /* not empty or gone */ } }
-      marker.skill_files = {};
+      // Empty folders: the skill's own, then (for the new copies, and only when this run removed a file: Low 2) skills/
+      // and .agents or .github, only those the note says init created (Low 1; checked against the fixed names) and only if empty
+      const dirs = [path.join(skillDst, 'scripts'), skillDst];
+      if (key !== 'skill_files' && removed) {
+        for (const d of [path.dirname(skillRel), path.dirname(path.dirname(skillRel))]) if ((marker.skill_dirs_created || []).includes(d)) dirs.push(path.join(cwd, d));
+        marker.skill_dirs_created = (marker.skill_dirs_created || []).filter((d) => !d.startsWith(skillRel.split(path.sep)[0]));
+        if (!marker.skill_dirs_created.length) delete marker.skill_dirs_created;
+      }
+      for (const d of dirs) { try { if (!fs.lstatSync(d).isSymbolicLink() && !fs.readdirSync(d).length) fs.rmdirSync(d); } catch { /* not empty or gone */ } }
+      if (key === 'skill_files') marker.skill_files = {}; else delete marker[key];
     }
   }
-  if ((marker.added || []).length || Object.keys(marker.skill_files || {}).length || marker.grok_rules === true || Object.values(HOOK_KINDS).some((k) => marker[k.key] || Object.keys(marker[k.filesKey] || {}).length)) { writeInProject(fs, path, cwd, markerRel, JSON.stringify(marker, null, 2) + '\n', markerSt(fs, markerFile)); }
+  if ((marker.added || []).length || Object.keys(marker.skill_files || {}).length || NEW_SKILL_KEYS.some((k) => Object.keys(marker[k] || {}).length) || marker.grok_rules === true || Object.values(HOOK_KINDS).some((k) => marker[k.key] || Object.keys(marker[k.filesKey] || {}).length)) { writeInProject(fs, path, cwd, markerRel, JSON.stringify(marker, null, 2) + '\n', markerSt(fs, markerFile)); }
   else { try { fs.rmSync(markerFile); } catch { /* none */ } }
   return `${remove ? 'Removed' : 'Done'}:\n${lines.join('\n')}${refusedText}${failed.length ? `\nFailed:\n${failed.join('\n')}` : ''}\n${remove ? '' : 'Commit these files so teammates and sub-agents in this project have Lode. Undo with: ' + runCmd(true) + ' --yes\n'}Nothing was sent to Lode.`;
 }
