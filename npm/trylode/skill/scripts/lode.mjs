@@ -56,7 +56,7 @@ import { pathToFileURL } from 'node:url';
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 // The skill's version (year.month.day of its last change; a test makes every change bump it), sent in the user agent
 // so Lode can count which copies agents run. Copies before 03-12-2026 all sent 0.1.
-export const SKILL_VERSION = '2026.12.8.6';
+export const SKILL_VERSION = '2026.12.8.7';
 const UA = process.env.LODE_UA || `lode-skill/${SKILL_VERSION} (+https://trylode.io/agents/)`;
 
 export const NAMES = { xero: 'Xero', 'quickbooks-online': 'QuickBooks Online', hubspot: 'HubSpot', shopify: 'Shopify', stripe: 'Stripe', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', n8n: 'n8n', lovable: 'Lovable', replit: 'Replit', linear: 'Linear', github: 'GitHub', langchain: 'LangChain', cursor: 'Grok Build', cloudflare: 'Cloudflare' };
@@ -1289,9 +1289,9 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     if (text != null) {
       try { cur = JSON.parse(text); } catch { cur = undefined; }
       if (!cur || typeof cur !== 'object' || Array.isArray(cur) || (cur[t.key] !== undefined && (cur[t.key] === null || typeof cur[t.key] !== 'object' || Array.isArray(cur[t.key])))) {
-        refused.push(`${t.file}: not plain JSON that lode init can safely edit (comments, trailing commas or another shape). Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`); continue;
+        refused.push(`${t.file}: not plain JSON that lode init can safely edit (comments, trailing commas or another shape).${remove ? '' : ` Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`}`); continue;
       }
-      if (!lossless(text)) { refused.push(`${t.file}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key). Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`); continue; }
+      if (!lossless(text)) { refused.push(`${t.file}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key).${remove ? '' : ` Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`}`); continue; }
     }
     const indent = (text?.match(/\n([ \t]+)"/) || [])[1] || 2;
     const has = cur[t.key] && Object.prototype.hasOwnProperty.call(cur[t.key], 'lode');
@@ -1419,7 +1419,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       const byHand = `Add these lines by hand if you want Lode in Codex:\n${codexBlock(serverUrl)}`;
       const noted = (marker.added || []).find((a) => a.file === rel);
       if (remove) {
-        if (block && noted) plan.push({ do: 'rules-remove', file: rel, f: path.join(cwd, rel), text, st: r.st, kind: 'toml', block });
+        if (block && noted) plan.push({ do: 'rules-remove', file: rel, f: path.join(cwd, rel), text, st: r.st, kind: 'toml', block, created: noted.created === true });
         else if (noted || (text != null && text.includes('lode:mcp'))) refused.push(`${rel}: the "lode" block isn't where lode init put it, or lines were added under it, so it was left alone. Remove [mcp_servers.lode] by hand.`);
       } else if (!block) {
         if (clash) refused.push(`${rel}: has a "lode" server, an mcp_servers entry or TOML that lode init can't safely add to, so it was left alone. ${byHand}`);
@@ -1451,8 +1451,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       if (text != null) { try { cur = JSON.parse(text); } catch { cur = undefined; } }
       const mcp = cur?.mcp, servers = plainObj(mcp) ? mcp.servers : undefined;
       if (text != null && (!plainObj(cur) || (mcp !== undefined && !plainObj(mcp)) || (servers !== undefined && !plainObj(servers)))) refused.push(`${rel}: not plain JSON that lode init can safely edit (comments, trailing commas or another shape). ${remove ? '' : byHand}`);
-      else if (text != null && !lossless(text)) refused.push(`${rel}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key). ${byHand}`);
-      else if (plainObj(mcp) && Object.keys(mcp).some((k) => k !== 'servers')) { if (!remove || noted) refused.push(`${rel}: has servers directly under "mcp" (the older form), which lode init won't mix with "mcp.servers", so it was left alone. ${byHand}`); }
+      else if (text != null && !lossless(text)) refused.push(`${rel}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key). ${remove ? '' : byHand}`);
+      else if (plainObj(mcp) && Object.keys(mcp).some((k) => k !== 'servers')) { if (!remove || noted) refused.push(`${rel}: has servers directly under "mcp" (the older form), which lode init won't mix with "mcp.servers", so it was left alone. ${remove ? '' : byHand}`); }
       else {
         const has = plainObj(servers) && Object.prototype.hasOwnProperty.call(servers, 'lode');
         const known = has && alts.some((a) => same(servers.lode, a));
@@ -1525,7 +1525,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     let empty = false;
     try {
       if (!unchanged(fd, p.st)) throw new Error('changed while lode init ran');
-      if (!next.trim()) empty = true;
+      // A config.toml is deleted only when init created it (the note can only narrow this); instruction files when blank
+      if (!next.trim() && (p.kind !== 'toml' || p.created)) empty = true;
       else { fs.ftruncateSync(fd, 0); fs.writeSync(fd, next, 0); }
     } finally { fs.closeSync(fd); }
     if (empty) fs.unlinkSync(p.f); // unlink removes a link itself, never its target
