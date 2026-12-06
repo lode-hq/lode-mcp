@@ -29,7 +29,7 @@ Do not run `npm install`, `npx` or `git clone` for Lode. This repository holds c
 
 ## Check it works
 
-Ask: "Use Lode to list the platforms it covers." Cline should call `list_ecosystems` and return Cloudflare, Grok Build (formerly Cursor), GitHub, HubSpot, LangChain, Linear, Lovable, n8n, Netlify, QuickBooks Online, Replit, Shopify, Stripe, Supabase, Vercel and Xero.
+Ask: "Use Lode to list the platforms it covers." Cline should call `list_ecosystems` and return Cloudflare, Grok Build, GitHub, HubSpot, LangChain, Linear, Lovable, n8n, Netlify, QuickBooks Online, Replit, Shopify, Stripe, Supabase, Vercel and Xero.
 
 ## Notes for the agent
 

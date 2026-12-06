@@ -1,7 +1,7 @@
 # Trigger test (before going public)
 
 Purpose: check that coding agents actually load this skill when they should, and leave it alone when
-they shouldn't. Takes about 20 minutes in Claude Code (repeat in Codex or Grok Build, formerly Cursor, if available).
+they shouldn't. Takes about 20 minutes in Claude Code (repeat in Codex or Grok Build if available).
 
 ## Set up
 

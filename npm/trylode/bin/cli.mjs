@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // npx trylode setup (LOD-248, Paul approved 01-12-2026): puts Lode into this project for the coding agents that read it.
 // It is the Lode Integration Check skill's reviewed `init`, packaged: it writes Lode's MCP server (address tagged
-// ?src=setup) for Claude Code, Grok Build (formerly Cursor), VS Code/Copilot, Gemini CLI and Codex (LOD-306), and
+// ?src=setup) for Claude Code, Grok Build, VS Code/Copilot, Gemini CLI and Codex (LOD-306), and
 // OpenCode (opencode.json, address tagged ?src=opencode; LOD-339), the rules
 // line (CLAUDE.md, AGENTS.md, GEMINI.md, .cursor/rules/lode.mdc) and the skill, shows the plan
 // first and writes only with --yes. It sends nothing to Lode. `npx trylode remove --yes` undoes only what it added.

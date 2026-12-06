@@ -1,7 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "Lode",
-  "description": "Check before you install an integration. Lode is an independent, source-linked database of facts about apps that integrate with Cloudflare, Grok Build (formerly Cursor), GitHub, HubSpot, LangChain, Linear, Lovable, n8n, Netlify, QuickBooks Online, Replit, Shopify, Stripe, Supabase, Vercel and Xero, served to agents through a hosted MCP server, an agent skill and a JSON API.",
+  "description": "Check before you install an integration. Lode is an independent, source-linked database of facts about apps that integrate with Cloudflare, Grok Build, GitHub, HubSpot, LangChain, Linear, Lovable, n8n, Netlify, QuickBooks Online, Replit, Shopify, Stripe, Supabase, Vercel and Xero, served to agents through a hosted MCP server, an agent skill and a JSON API.",
   "excludeFolders": [
     "grok",
     "clawhub",
