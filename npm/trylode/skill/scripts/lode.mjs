@@ -1496,6 +1496,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   const failed = [];
   const content = (kind) => (kind === 'mdc' ? RULES_MDC : kind === 'toml' ? codexBlock(serverUrl) : RULES_BLOCK);
   const unchanged = (fd, st) => { const s = fs.fstatSync(fd); return s.isFile() && s.ino === st.ino && s.dev === st.dev && s.size === st.size && s.mtimeMs === st.mtimeMs; };
+  // Should-fix (Paul yes, 06-12-2026): remove checks the file it read is still the same file before it unlinks it, as the rules-file remove does.
+  const removeUnchanged = (p) => { const fd = fs.openSync(p.f, fs.constants.O_RDONLY | NOFOLLOW); try { if (!unchanged(fd, p.st)) throw new Error('changed while lode init ran'); } finally { fs.closeSync(fd); } fs.unlinkSync(p.f); };
   const rulesWrite = (p) => {
     if (!safe(p.file)) throw new Error('a link appeared');
     if (p.text == null) {
@@ -1553,7 +1555,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       const made = (k) => n.created === true || n[k] === true;
       if (made('servers_created') && !Object.keys(next.mcp.servers).length) delete next.mcp.servers;
       if (made('mcp_created') && !Object.keys(next.mcp).length) delete next.mcp;
-      if (n.created === true && !Object.keys(next).length) fs.rmSync(p.f); else ocWrite(p, next);
+      if (n.created === true && !Object.keys(next).length) removeUnchanged(p); else ocWrite(p, next);
       marker.added = (marker.added || []).filter((a) => a.file !== p.file);
     }
     if (p.do === 'add') {
@@ -1563,7 +1565,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     if (p.do === 'remove') {
       const next = { ...p.cur, [p.key]: { ...p.cur[p.key] } }; delete next[p.key].lode;
       if (p.keyCreated && !Object.keys(next[p.key]).length) delete next[p.key];
-      if (p.created && !Object.keys(next[p.key] ?? {}).length && Object.keys(next).length === 1) fs.rmSync(p.f); else write(p, next);
+      if (p.created && !Object.keys(next[p.key] ?? {}).length && Object.keys(next).length === 1) removeUnchanged(p); else write(p, next);
       marker.added = (marker.added || []).filter((a) => a.file !== p.file);
     }
     if (p.do === 'rules-add' || p.do === 'rules-remove' || p.do === 'rules-upgrade') {

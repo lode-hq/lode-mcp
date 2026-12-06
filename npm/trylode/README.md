@@ -19,7 +19,7 @@ Also `list`, `platforms`, `stack` (this folder's apps) and `overlap`. Each fact 
 
 Setup adds:
 
-1. **Lode's MCP server** to `.mcp.json` (Claude Code and VS Code's Copilot), `.cursor/mcp.json` (Grok Build, formerly Cursor), `.vscode/mcp.json` (VS Code), `.gemini/settings.json` (Gemini CLI) and `.codex/config.toml` (Codex, in a trusted project). Hosted, no sign-in or API key.
+1. **Lode's MCP server** to `.mcp.json` (Claude Code and VS Code's Copilot), `.cursor/mcp.json` (Grok Build, formerly Cursor), `.vscode/mcp.json` (VS Code), `.gemini/settings.json` (Gemini CLI), `.codex/config.toml` (Codex, in a trusted project) and `opencode.json` (OpenCode). Hosted, no sign-in or API key.
 2. **The rules line** to `CLAUDE.md`, `AGENTS.md` (read by Codex and Copilot), `GEMINI.md` (each created if missing; `--no-agents-md` leaves `AGENTS.md` out) and `.cursor/rules/lode.mdc` (plus `.grok/rules/lode.md` for Grok Build's terminal app when the line won't be in `AGENTS.md`). This is the step that matters most: agents reliably use a tool their instructions file tells them about.
 3. **The Lode Integration Check skill** in `.claude/skills/` (Claude Code and Grok Build), `.agents/skills/` (Codex and Gemini CLI) and `.github/skills/` (VS Code's Copilot).
 
