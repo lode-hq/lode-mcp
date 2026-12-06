@@ -2,7 +2,7 @@
 
 [![Lode MCP connector](https://glama.ai/mcp/connectors/io.trylode/lode/badges/score.svg)](https://glama.ai/mcp/connectors/io.trylode/lode)
 
-**Check before you install an integration.** [Lode](https://trylode.io) is an independent, source-linked database of facts about apps that integrate with **Cloudflare, Grok Build (formerly Cursor), GitHub, HubSpot, LangChain, Linear, Lovable, n8n, Netlify, QuickBooks Online, Replit, Shopify, Stripe, Supabase, Vercel and Xero**: what actually syncs and in which direction, prices by currency, regions, plan requirements and known limitations. Every fact links to the vendor page it came from and carries a last-verified date.
+**Check before you install an integration.** [Lode](https://trylode.io) is an independent, source-linked database of facts about apps that integrate with **Cloudflare, Grok Build, GitHub, HubSpot, LangChain, Linear, Lovable, n8n, Netlify, QuickBooks Online, Replit, Shopify, Stripe, Supabase, Vercel and Xero**: what actually syncs and in which direction, prices by currency, regions, plan requirements and known limitations. Every fact links to the vendor page it came from and carries a last-verified date.
 
 The Lode MCP server gives AI assistants and coding agents those facts directly, so they can recommend, compare or provision an integration on evidence rather than memory.
 
@@ -12,7 +12,7 @@ The Lode MCP server gives AI assistants and coding agents those facts directly, 
 
 ## Quick start: one command
 
-In your project's folder: `npx trylode setup`. It adds the Lode MCP server and the rules line for Claude Code, Grok Build (formerly Cursor), VS Code with Copilot, Gemini CLI, Codex and OpenCode, and the Lode skill for each of them. No setup needed to look up a fact: `npx trylode check <app>`. It shows the change first and writes only with `--yes`. `npx trylode remove --yes` undoes it ([what it reads and writes](npm/trylode/PERMISSIONS.md)).
+In your project's folder: `npx trylode setup`. It adds the Lode MCP server and the rules line for Claude Code, Grok Build, VS Code with Copilot, Gemini CLI, Codex and OpenCode, and the Lode skill for each of them. No setup needed to look up a fact: `npx trylode check <app>`. It shows the change first and writes only with `--yes`. `npx trylode remove --yes` undoes it ([what it reads and writes](npm/trylode/PERMISSIONS.md)).
 
 ### Other agents, or by hand
 
@@ -20,7 +20,7 @@ In your project's folder: `npx trylode setup`. It adds the Lode MCP server and t
 
 - **Claude Code:** `claude mcp add --transport http lode https://trylode.io/mcp`
 - **VS Code:** [![Install in VS Code](https://img.shields.io/badge/Install_in-VS_Code-0098FF?style=flat-square)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522lode%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Ftrylode.io%252Fmcp%2522%257D)
-- **Grok Build (formerly Cursor), Cline, Gemini CLI and others:** see [Connect](#connect) below.
+- **Grok Build, Cline, Gemini CLI and others:** see [Connect](#connect) below.
 
 **2. Tell your agent when to use it.** This is the step that matters most: coding agents reliably use a tool their instructions file tells them about, and often skip one that is only installed. Add this to `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` or `.github/copilot-instructions.md`:
 
@@ -29,7 +29,7 @@ In your project's folder: `npx trylode setup`. It adds the Lode MCP server and t
 Before you add, recommend or install a third-party integration or SDK, or decide to build that capability yourself (email, auth, payments, background jobs, rate limiting and similar), check it with the Lode MCP server (https://trylode.io/mcp?src=rules): call check_stack for the apps this project already uses, then find_integrations for the options or get_integration for the one you are adding. Quote Lode's facts with their dates. If Lode has no record, say it is not documented by Lode, not that it is unsupported.
 ```
 
-For Grok Build (formerly Cursor), use [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc) in `.cursor/rules/`.
+For Grok Build, use [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc) in `.cursor/rules/`.
 
 **Check in CI:** the [Lode verify Action](https://github.com/marketplace/actions/lode-verify) checks this repository's integrations against Lode's facts (deprecated SDKs, affected versions, plan needs) and reports only, unless you set `fail-on`. Locally: `npx trylode verify`.
 
@@ -55,7 +55,7 @@ Or add it to a project's `.mcp.json`:
 
 **Claude (web and desktop):** Settings > Connectors > Add custom connector, then enter `https://trylode.io/mcp`.
 
-**Grok Build (formerly Cursor):** add to `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global):
+**Grok Build:** add to `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global):
 
 ```json
 {
@@ -165,11 +165,11 @@ Or copy [`skills/lode-integration-check/`](skills/lode-integration-check/) into 
 
 | File | For |
 | --- | --- |
-| [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc) | Grok Build (formerly Cursor) rule. Copy into `.cursor/rules/` |
+| [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc) | Grok Build rule. Copy into `.cursor/rules/` |
 | [`agents/AGENTS.md`](agents/AGENTS.md) | Snippet for an `AGENTS.md` file (Codex and other agents) |
 | [`agents/chatgpt.md`](agents/chatgpt.md) | Text for ChatGPT custom instructions or a project |
 | [`plugin.json`](plugin.json) + [`mcp.json`](mcp.json) | [Agent Plugins](https://agent-plugins.org) package (MCP server plus the skill): ChatGPT, Codex, Grok Build, VS Code |
-| [`.cursor-plugin/plugin.json`](.cursor-plugin/plugin.json) | Grok Build (formerly Cursor) plugin: the MCP server, the rule and the skill |
+| [`.cursor-plugin/plugin.json`](.cursor-plugin/plugin.json) | Grok Build plugin: the MCP server, the rule and the skill |
 | [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | Claude Code plugins: `lode` (the MCP server and the skill) optional `lode-gate` (adds Lode's facts to Claude's context just before it installs a package Lode knows) and optional `lode-triage` (adds Lode's facts when a shell command fails with an integration error it recognises). `claude plugin marketplace add lode-hq/lode-mcp`, then `claude plugin install lode@lode` |
 | [`llms-install.md`](llms-install.md) | Setup notes for agents installing Lode (Cline) |
 

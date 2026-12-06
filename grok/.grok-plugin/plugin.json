@@ -1,7 +1,7 @@
 {
   "name": "lode",
   "version": "0.10.22",
-  "description": "Lode's hosted MCP server and the Lode Integration Check skill: source-linked facts on apps that integrate with Cloudflare, Grok Build (formerly Cursor), GitHub, HubSpot, LangChain, Linear, Lovable, n8n, Netlify, QuickBooks Online, Replit, Shopify, Stripe, Supabase, Vercel and Xero (what syncs and in which direction, prices, platform plans, regions, limits), each with its source and last-verified date. No sign-in or key.",
+  "description": "Lode's hosted MCP server and the Lode Integration Check skill: source-linked facts on apps that integrate with Cloudflare, Grok Build, GitHub, HubSpot, LangChain, Linear, Lovable, n8n, Netlify, QuickBooks Online, Replit, Shopify, Stripe, Supabase, Vercel and Xero (what syncs and in which direction, prices, platform plans, regions, limits), each with its source and last-verified date. No sign-in or key.",
   "author": {
     "name": "Lode",
     "url": "https://trylode.io"

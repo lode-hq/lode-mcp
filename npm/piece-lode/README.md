@@ -1,6 +1,6 @@
 # Lode for Activepieces
 
-[Lode](https://trylode.io) is an independent, source-linked database of facts about apps that integrate with Xero, QuickBooks Online, HubSpot, Shopify, Stripe, Supabase, Vercel, Netlify, n8n, Lovable, Replit, Linear, GitHub, LangChain, Grok Build (formerly Cursor) and Cloudflare. Every fact cites a source and carries a last-verified date.
+[Lode](https://trylode.io) is an independent, source-linked database of facts about apps that integrate with Xero, QuickBooks Online, HubSpot, Shopify, Stripe, Supabase, Vercel, Netlify, n8n, Lovable, Replit, Linear, GitHub, LangChain, Grok Build and Cloudflare. Every fact cites a source and carries a last-verified date.
 
 This piece puts Lode in your flows and in your Activepieces agents' tools. It is read-only and needs no account or key.
 
