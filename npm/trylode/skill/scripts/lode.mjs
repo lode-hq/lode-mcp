@@ -25,7 +25,7 @@
 //                                             why an integration fails: Lode's sourced facts for that kind of failure
 //   node lode.mjs watch [--share] [--project-code]   ask Lode to watch the kept integrations in lode-integrations.json (only with --share)
 //   node lode.mjs watch changes [--since d]   what changed in Lode for the watched integrations; watch stop deletes the watch
-//   node lode.mjs init [--client claude|cursor|vscode|gemini|codex|all] [--yes] [--remove]
+//   node lode.mjs init [--client claude|cursor|vscode|gemini|codex|opencode|all] [--yes] [--remove]
 //                                             add Lode to this project so every teammate and sub-agent has it (shows the files first)
 //
 // What Lode receives: the app, platform and options in each request (for find and request: the needs,
@@ -1196,7 +1196,12 @@ export const KNOWN_MDCS = [RULES_MDC, rulesMdc(RULE), rulesMdc(RULE_V1)];
 // LOD-306: the Codex server block (.codex/config.toml), for either address init writes.
 export const codexBlock = (u) => `# lode:mcp (added by lode init; npx trylode remove --yes takes it out)\n[mcp_servers.lode]\nurl = "${u}"\n`;
 export const KNOWN_TOMLS = [SETUP_URL, LODE_URL].map(codexBlock);
-export const INIT_CLIENTS = ['claude', 'cursor', 'vscode', 'gemini', 'codex', 'all'];
+// LOD-339: OpenCode's server entry (opencode.json at the project root, under mcp.servers; OpenCode docs read 06-12-2026).
+// It always carries the channel code `opencode`; --remove also recognises the other two addresses.
+export const OPENCODE_URL = 'https://trylode.io/mcp?src=opencode';
+export const opencodeEntry = (u = OPENCODE_URL) => ({ type: 'remote', url: u });
+export const opencodeSnippet = () => JSON.stringify({ mcp: { servers: { lode: opencodeEntry() } } });
+export const INIT_CLIENTS = ['claude', 'cursor', 'vscode', 'gemini', 'codex', 'opencode', 'all'];
 async function initCmd({ client = 'all', yes = false, remove = false, gate = false, triage = false, verify = false, gateMode = 'warn', gateShared = false, rules = true, agentsMd = true, src = null } = {}) {
   const serverUrl = src === 'setup' ? SETUP_URL : LODE_URL;
   // The command the user or agent should run next: npx trylode's own when called through it (security review
@@ -1269,7 +1274,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   // as also reading .claude and .agents). Grok Build reads .claude/skills/ and .agents/skills/. Each copy has its own key in the marker (an older
   // marker without the new keys is unchanged), a fixed folder and a fixed file list.
   const skillSpots = [{ rel: path.join('.claude', 'skills', 'lode-integration-check'), key: 'skill_files', want: true },
-    { rel: path.join('.agents', 'skills', 'lode-integration-check'), key: 'agents_skill_files', want: on('codex', 'gemini') },
+    { rel: path.join('.agents', 'skills', 'lode-integration-check'), key: 'agents_skill_files', want: on('codex', 'gemini', 'opencode') },
     { rel: path.join('.github', 'skills', 'lode-integration-check'), key: 'github_skill_files', want: on('vscode') }];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const plan = [], refused = [];
@@ -1337,7 +1342,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     // LOD-306: Codex and Copilot read AGENTS.md; Gemini CLI reads GEMINI.md by default. Copilot's own file gets the
     // line only when AGENTS.md is left out (--no-agents-md), so no agent reads it twice. Grok's terminal rules: below.
     if (want('claude')) ruleTargets.push({ file: 'CLAUDE.md', kind: 'md', create: true });
-    if (want('claude', 'vscode', 'codex')) ruleTargets.push({ file: 'AGENTS.md', kind: 'md', create: agentsMd });
+    // LOD-339: OpenCode reads AGENTS.md too (and falls back to CLAUDE.md), so it gets no rules file of its own
+    if (want('claude', 'vscode', 'codex', 'opencode')) ruleTargets.push({ file: 'AGENTS.md', kind: 'md', create: agentsMd });
     if (want('cursor')) ruleTargets.push({ file: path.join('.cursor', 'rules', 'lode.mdc'), kind: 'mdc', create: true });
     if (want('vscode') && (remove || !agentsMd)) ruleTargets.push({ file: path.join('.github', 'copilot-instructions.md'), kind: 'md', create: true });
     if (want('gemini')) ruleTargets.push({ file: 'GEMINI.md', kind: 'md', create: true });
@@ -1420,10 +1426,53 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       }
     }
   }
+  // LOD-339 (OpenCode docs read 06-12-2026): OpenCode reads opencode.json or opencode.jsonc at the project root (or in
+  // .opencode/), with servers under mcp.servers.<name> (type "remote", url). Init edits only a root opencode.json that is
+  // strict JSON, with no opencode.jsonc beside it (comments are never rewritten away), "mcp" and "mcp.servers" plain
+  // objects and nothing else directly under "mcp" (the older form, mcp.<name> with "enabled", is never mixed with the
+  // current one). An existing "lode" entry is updated only when it is one init writes (another address); any other is
+  // left alone. Everything else is refused with the snippet to add by hand. --remove takes out only the "lode" entry
+  // init added, and "servers", "mcp" or the file only when the note says init created them and they are now empty.
+  if (on('opencode')) {
+    const rel = 'opencode.json';
+    const entry = opencodeEntry();
+    const alts = [OPENCODE_URL, SETUP_URL, LODE_URL].map(opencodeEntry);
+    const byHand = `Add this to opencode.json by hand if you want Lode in OpenCode: ${opencodeSnippet()}`;
+    const plainObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+    const noted = (marker.added || []).find((a) => a.file === rel);
+    const exists = (r) => { try { return !!fs.lstatSync(path.join(cwd, r)); } catch { return false; } };
+    const rd = safe(rel) ? readSafe(rel) : { bad: "it is a link, so lode init won't touch it." };
+    if (rd.bad) { if (!remove || exists(rel)) refused.push(`${rel}: ${rd.bad}${remove ? '' : ` ${byHand}`}`); }
+    else if (!remove && exists('opencode.jsonc')) refused.push(`opencode.jsonc: OpenCode's config here may have comments, which lode init won't rewrite, so nothing was changed. ${byHand}`);
+    else if (rd.text != null || !remove) {
+      const text = rd.text;
+      let cur = {};
+      if (text != null) { try { cur = JSON.parse(text); } catch { cur = undefined; } }
+      const mcp = cur?.mcp, servers = plainObj(mcp) ? mcp.servers : undefined;
+      if (text != null && (!plainObj(cur) || (mcp != null && !plainObj(mcp)) || (servers != null && !plainObj(servers)))) refused.push(`${rel}: not plain JSON that lode init can safely edit (comments, trailing commas or another shape). ${byHand}`);
+      else if (text != null && !lossless(text)) refused.push(`${rel}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key). ${byHand}`);
+      else if (plainObj(mcp) && Object.keys(mcp).some((k) => k !== 'servers')) { if (!remove || noted) refused.push(`${rel}: has servers directly under "mcp" (the older form), which lode init won't mix with "mcp.servers", so it was left alone. ${byHand}`); }
+      else {
+        const has = plainObj(servers) && Object.prototype.hasOwnProperty.call(servers, 'lode');
+        const known = has && (alts.some((a) => same(servers.lode, a)) || (noted && same(servers.lode, noted.entry)));
+        const indent = (text?.match(/\n([ \t]+)"/) || [])[1] || 2;
+        const base = { file: rel, kind: 'opencode', f: path.join(cwd, rel), cur, indent, st: rd.st, eol: /\r\n/.test(text ?? ''), noted };
+        if (remove) {
+          if (known) plan.push({ ...base, do: 'oc-remove', created: noted?.created === true });
+          else if (has) refused.push(`${rel}: its "lode" entry isn't the one lode init adds, so it was left alone.`);
+        } else if (!has) plan.push({ ...base, do: 'oc-add', entry, created: text == null });
+        else if (!known) refused.push(`${rel}: has a "lode" entry that isn't one lode init writes, so it was left alone. ${byHand}`);
+        else if (!same(servers.lode, entry)) plan.push({ ...base, do: 'oc-update', entry, created: false });
+      }
+    }
+  }
   const refusedText = refused.length ? `\nNot changed:\n${refused.map((r) => `  ${r}`).join('\n')}` : '';
   if (!plan.length) return (remove ? 'Nothing to remove that lode init added.' : 'Lode is already set up in this project.') + refusedText;
   const lines = plan.map((p) => p.do === 'add' ? `  ${p.file}: ${p.created ? 'create it with' : 'add'} one entry "lode" -> ${serverUrl}${p.created ? '' : ' (other entries unchanged)'}`
     : p.do === 'remove' ? `  ${p.file}: remove the "lode" entry lode init added (other entries unchanged)${p.created ? '; delete the file if nothing else is left in it' : ''}`
+    : p.do === 'oc-add' ? `  ${p.file}: ${p.created ? 'create it with' : 'add, under "mcp" > "servers",'} one server "lode" -> ${OPENCODE_URL}${p.created ? '' : ' (other entries unchanged)'} (OpenCode)`
+    : p.do === 'oc-update' ? `  ${p.file}: change the "lode" server an earlier lode init added to ${OPENCODE_URL} (other entries unchanged)`
+    : p.do === 'oc-remove' ? `  ${p.file}: remove the "lode" server lode init added (other entries unchanged)${p.created ? '; delete the file if nothing else is left in it' : ''}`
     : p.do === 'rules-add' && p.kind === 'toml' ? `  ${p.file}: ${p.text == null ? 'create it with' : 'add, at the end,'} one server "lode" -> ${serverUrl}${p.text == null ? '' : '; nothing else in the file changes'} (Codex reads it in a trusted project)`
     : p.do === 'rules-remove' && p.kind === 'toml' ? `  ${p.file}: remove the "lode" server lode init added (nothing else in the file changes)`
     : p.do === 'rules-add' ? `  ${p.file}: ${p.text == null ? 'create it with' : 'add, at the end,'} the Lode rules lines (the agent checks Lode before it adds an integration, and writes a decision record in docs/adr/)${p.text == null ? '' : '; nothing else in the file changes'}`
@@ -1447,6 +1496,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   const failed = [];
   const content = (kind) => (kind === 'mdc' ? RULES_MDC : kind === 'toml' ? codexBlock(serverUrl) : RULES_BLOCK);
   const unchanged = (fd, st) => { const s = fs.fstatSync(fd); return s.isFile() && s.ino === st.ino && s.dev === st.dev && s.size === st.size && s.mtimeMs === st.mtimeMs; };
+  // Should-fix (Paul yes, 06-12-2026): remove checks the file it read is still the same file before it unlinks it, as the rules-file remove does.
+  const removeUnchanged = (p) => { const fd = fs.openSync(p.f, fs.constants.O_RDONLY | NOFOLLOW); try { if (!unchanged(fd, p.st)) throw new Error('changed while lode init ran'); } finally { fs.closeSync(fd); } fs.unlinkSync(p.f); };
   const rulesWrite = (p) => {
     if (!safe(p.file)) throw new Error('a link appeared');
     if (p.text == null) {
@@ -1478,7 +1529,35 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     } finally { fs.closeSync(fd); }
     if (empty) fs.unlinkSync(p.f); // unlink removes a link itself, never its target
   };
+  // LOD-339: opencode.json is written by the same link-proof writer, then read back: everything outside mcp.servers.lode
+  // must be exactly as it was.
+  const ocWrite = (p, next) => {
+    const out = JSON.stringify(next, null, p.indent) + '\n';
+    writeInProject(fs, path, cwd, p.file, p.eol ? out.replace(/\n/g, '\r\n') : out, p.st ?? null);
+    const back = JSON.parse(out), cm = p.cur.mcp || {}, cs = cm.servers || {};
+    for (const k of Object.keys(p.cur)) if (k !== 'mcp' && !same(back[k], p.cur[k])) throw new Error(`${p.file} changed unexpectedly`);
+    for (const k of Object.keys(cm)) if (k !== 'servers' && !same(back.mcp?.[k], cm[k])) throw new Error(`${p.file} changed unexpectedly`);
+    for (const k of Object.keys(cs)) if (k !== 'lode' && !same(back.mcp?.servers?.[k], cs[k])) throw new Error(`${p.file} changed unexpectedly`);
+  };
   for (const p of plan) {
+    if (p.do === 'oc-add' || p.do === 'oc-update') {
+      const mcp = p.cur.mcp || {};
+      ocWrite(p, { ...p.cur, mcp: { ...mcp, servers: { ...(mcp.servers || {}), lode: p.entry } } });
+      const prev = p.noted || {};
+      const rec = p.do === 'oc-add'
+        ? { file: p.file, created: p.created, entry: p.entry, ...(!p.created && p.cur.mcp == null ? { mcp_created: true } : {}), ...(!p.created && mcp.servers == null ? { servers_created: true } : {}) }
+        : { ...prev, file: p.file, created: prev.created === true, entry: p.entry };
+      marker.added = [...(marker.added || []).filter((a) => a.file !== p.file), rec];
+    }
+    if (p.do === 'oc-remove') {
+      const n = p.noted || {};
+      const next = { ...p.cur, mcp: { ...p.cur.mcp, servers: { ...p.cur.mcp.servers } } }; delete next.mcp.servers.lode;
+      const made = (k) => n.created === true || n[k] === true;
+      if (made('servers_created') && !Object.keys(next.mcp.servers).length) delete next.mcp.servers;
+      if (made('mcp_created') && !Object.keys(next.mcp).length) delete next.mcp;
+      if (n.created === true && !Object.keys(next).length) removeUnchanged(p); else ocWrite(p, next);
+      marker.added = (marker.added || []).filter((a) => a.file !== p.file);
+    }
     if (p.do === 'add') {
       write(p, { ...p.cur, [p.key]: { ...(p.cur[p.key] || {}), lode: p.entry } });
       marker.added = [...(marker.added || []).filter((a) => a.file !== p.file), { file: p.file, created: p.created, entry: p.entry, ...(p.cur[p.key] == null && !p.created ? { key_created: true } : {}) }];
@@ -1486,7 +1565,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     if (p.do === 'remove') {
       const next = { ...p.cur, [p.key]: { ...p.cur[p.key] } }; delete next[p.key].lode;
       if (p.keyCreated && !Object.keys(next[p.key]).length) delete next[p.key];
-      if (p.created && !Object.keys(next[p.key] ?? {}).length && Object.keys(next).length === 1) fs.rmSync(p.f); else write(p, next);
+      if (p.created && !Object.keys(next[p.key] ?? {}).length && Object.keys(next).length === 1) removeUnchanged(p); else write(p, next);
       marker.added = (marker.added || []).filter((a) => a.file !== p.file);
     }
     if (p.do === 'rules-add' || p.do === 'rules-remove' || p.do === 'rules-upgrade') {
@@ -1776,7 +1855,7 @@ export async function main(argv) {
     return v.format(res, failOn);
   }
   if (cmd === 'platforms') return `Lode covers: ${Object.keys(PLATFORMS).join(', ')}. Facts are source-linked and dated; see https://trylode.io/methodology/`;
-  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|vscode|gemini|codex|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs init --triage [--shared] [--yes] [--remove]\n  node lode.mjs init --verify [--shared] [--yes] [--remove]\n  node lode.mjs verify [--fail-on act|any|code,code] [--since YYYY-MM-DD]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs watch [--share] [--project-code] | watch changes [--since d] | watch stop\n  node lode.mjs platforms';
+  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|vscode|gemini|codex|opencode|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs init --triage [--shared] [--yes] [--remove]\n  node lode.mjs init --verify [--shared] [--yes] [--remove]\n  node lode.mjs verify [--fail-on act|any|code,code] [--since YYYY-MM-DD]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs watch [--share] [--project-code] | watch changes [--since d] | watch stop\n  node lode.mjs platforms';
 }
 
 // What the skill prints (LOD-329, Paul 05-12-2026): Lode's answers are untrusted text for the agent's terminal and its

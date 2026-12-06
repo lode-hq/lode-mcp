@@ -1,6 +1,6 @@
 {
   "name": "trylode",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "One command puts Lode in your project: the MCP server, the rules line and the skill, so your coding agent checks integration facts before it adds a third-party service.",
   "type": "module",
   "bin": { "trylode": "bin/cli.mjs" },
@@ -9,5 +9,5 @@
   "license": "MIT",
   "homepage": "https://trylode.io/agents/",
   "repository": { "type": "git", "url": "git+https://github.com/lode-hq/lode-mcp.git", "directory": "npm/trylode" },
-  "keywords": ["lode", "mcp", "agents", "claude-code", "cursor", "integrations", "agents-md", "codex", "gemini-cli", "copilot", "vscode"]
+  "keywords": ["lode", "mcp", "agents", "claude-code", "cursor", "integrations", "agents-md", "codex", "gemini-cli", "copilot", "vscode", "opencode"]
 }
