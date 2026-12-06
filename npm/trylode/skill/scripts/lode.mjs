@@ -56,7 +56,7 @@ import { pathToFileURL } from 'node:url';
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 // The skill's version (year.month.day of its last change; a test makes every change bump it), sent in the user agent
 // so Lode can count which copies agents run. Copies before 03-12-2026 all sent 0.1.
-export const SKILL_VERSION = '2026.12.8.2';
+export const SKILL_VERSION = '2026.12.8.7';
 const UA = process.env.LODE_UA || `lode-skill/${SKILL_VERSION} (+https://trylode.io/agents/)`;
 
 export const NAMES = { xero: 'Xero', 'quickbooks-online': 'QuickBooks Online', hubspot: 'HubSpot', shopify: 'Shopify', stripe: 'Stripe', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', n8n: 'n8n', lovable: 'Lovable', replit: 'Replit', linear: 'Linear', github: 'GitHub', langchain: 'LangChain', cursor: 'Grok Build', cloudflare: 'Cloudflare' };
@@ -1235,6 +1235,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     try { const s2 = fs.fstatSync(fd); if (!s2.isFile() || s2.ino !== st.ino) return { bad: 'changed while being read.' }; return { text: fs.readFileSync(fd, 'utf8'), st }; } finally { fs.closeSync(fd); }
   };
   try { if (!fs.lstatSync(path.join(cwd, '.claude')).isDirectory()) return '.claude is not a folder, so lode init won\'t write there. Nothing was written.'; } catch { /* absent: created when needed */ }
+  const claudeAbsent = !fs.existsSync(path.join(cwd, '.claude')); // LOD-339 review: remove deletes an empty .claude only if init made it
   const NEW_SKILL_KEYS = ['agents_skill_files', 'github_skill_files']; // LOD-328: the .agents and .github skill copies
   let marker = { added: [], skill_files: {} };
   const mr = readSafe(markerRel);
@@ -1287,16 +1288,16 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     text = rd.text;
     if (text != null) {
       try { cur = JSON.parse(text); } catch { cur = undefined; }
-      if (!cur || typeof cur !== 'object' || Array.isArray(cur) || (cur[t.key] != null && (typeof cur[t.key] !== 'object' || Array.isArray(cur[t.key])))) {
-        refused.push(`${t.file}: not plain JSON that lode init can safely edit (comments, trailing commas or another shape). Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`); continue;
+      if (!cur || typeof cur !== 'object' || Array.isArray(cur) || (cur[t.key] !== undefined && (cur[t.key] === null || typeof cur[t.key] !== 'object' || Array.isArray(cur[t.key])))) {
+        refused.push(`${t.file}: not plain JSON that lode init can safely edit (comments, trailing commas or another shape).${remove ? '' : ` Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`}`); continue;
       }
-      if (!lossless(text)) { refused.push(`${t.file}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key). Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`); continue; }
+      if (!lossless(text)) { refused.push(`${t.file}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key).${remove ? '' : ` Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`}`); continue; }
     }
     const indent = (text?.match(/\n([ \t]+)"/) || [])[1] || 2;
     const has = cur[t.key] && Object.prototype.hasOwnProperty.call(cur[t.key], 'lode');
     const ours = (marker.added || []).find((a) => a.file === t.file);
     if (remove) {
-      if (has && (t.alts.some((a) => same(cur[t.key].lode, a)) || (ours && same(cur[t.key].lode, ours.entry)))) plan.push({ do: 'remove', file: t.file, key: t.key, keyCreated: ours?.key_created === true, f, cur, indent, created: !!ours?.created, st: rd.st, eol: /\r\n/.test(text ?? '') });
+      if (has && t.alts.some((a) => same(cur[t.key].lode, a))) plan.push({ do: 'remove', file: t.file, key: t.key, keyCreated: ours?.key_created === true, f, cur, indent, created: !!ours?.created, st: rd.st, eol: /\r\n/.test(text ?? '') });
       else if (has) refused.push(`${t.file}: its "lode" entry isn't the one lode init adds, so it was left alone.`);
     } else if (!has) plan.push({ do: 'add', file: t.file, key: t.key, f, cur, indent, entry: t.entry, created: text == null, st: rd.st, eol: /\r\n/.test(text ?? '') });
   }
@@ -1418,7 +1419,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       const byHand = `Add these lines by hand if you want Lode in Codex:\n${codexBlock(serverUrl)}`;
       const noted = (marker.added || []).find((a) => a.file === rel);
       if (remove) {
-        if (block && noted) plan.push({ do: 'rules-remove', file: rel, f: path.join(cwd, rel), text, st: r.st, kind: 'toml', block });
+        if (block && noted) plan.push({ do: 'rules-remove', file: rel, f: path.join(cwd, rel), text, st: r.st, kind: 'toml', block, created: noted.created === true });
         else if (noted || (text != null && text.includes('lode:mcp'))) refused.push(`${rel}: the "lode" block isn't where lode init put it, or lines were added under it, so it was left alone. Remove [mcp_servers.lode] by hand.`);
       } else if (!block) {
         if (clash) refused.push(`${rel}: has a "lode" server, an mcp_servers entry or TOML that lode init can't safely add to, so it was left alone. ${byHand}`);
@@ -1449,12 +1450,12 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       let cur = {};
       if (text != null) { try { cur = JSON.parse(text); } catch { cur = undefined; } }
       const mcp = cur?.mcp, servers = plainObj(mcp) ? mcp.servers : undefined;
-      if (text != null && (!plainObj(cur) || (mcp != null && !plainObj(mcp)) || (servers != null && !plainObj(servers)))) refused.push(`${rel}: not plain JSON that lode init can safely edit (comments, trailing commas or another shape). ${byHand}`);
-      else if (text != null && !lossless(text)) refused.push(`${rel}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key). ${byHand}`);
-      else if (plainObj(mcp) && Object.keys(mcp).some((k) => k !== 'servers')) { if (!remove || noted) refused.push(`${rel}: has servers directly under "mcp" (the older form), which lode init won't mix with "mcp.servers", so it was left alone. ${byHand}`); }
+      if (text != null && (!plainObj(cur) || (mcp !== undefined && !plainObj(mcp)) || (servers !== undefined && !plainObj(servers)))) refused.push(`${rel}: not plain JSON that lode init can safely edit (comments, trailing commas or another shape). ${remove ? '' : byHand}`);
+      else if (text != null && !lossless(text)) refused.push(`${rel}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key). ${remove ? '' : byHand}`);
+      else if (plainObj(mcp) && Object.keys(mcp).some((k) => k !== 'servers')) { if (!remove || noted) refused.push(`${rel}: has servers directly under "mcp" (the older form), which lode init won't mix with "mcp.servers", so it was left alone. ${remove ? '' : byHand}`); }
       else {
         const has = plainObj(servers) && Object.prototype.hasOwnProperty.call(servers, 'lode');
-        const known = has && (alts.some((a) => same(servers.lode, a)) || (noted && same(servers.lode, noted.entry)));
+        const known = has && alts.some((a) => same(servers.lode, a));
         const indent = (text?.match(/\n([ \t]+)"/) || [])[1] || 2;
         const base = { file: rel, kind: 'opencode', f: path.join(cwd, rel), cur, indent, st: rd.st, eol: /\r\n/.test(text ?? ''), noted };
         if (remove) {
@@ -1524,7 +1525,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     let empty = false;
     try {
       if (!unchanged(fd, p.st)) throw new Error('changed while lode init ran');
-      if (!next.trim()) empty = true;
+      // A config.toml is deleted only when init created it (the note can only narrow this); instruction files when blank
+      if (!next.trim() && (p.kind !== 'toml' || p.created)) empty = true;
       else { fs.ftruncateSync(fd, 0); fs.writeSync(fd, next, 0); }
     } finally { fs.closeSync(fd); }
     if (empty) fs.unlinkSync(p.f); // unlink removes a link itself, never its target
@@ -1621,8 +1623,13 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       if (key === 'skill_files') marker.skill_files = {}; else delete marker[key];
     }
   }
-  if ((marker.added || []).length || Object.keys(marker.skill_files || {}).length || NEW_SKILL_KEYS.some((k) => Object.keys(marker[k] || {}).length) || marker.grok_rules === true || Object.values(HOOK_KINDS).some((k) => marker[k.key] || Object.keys(marker[k.filesKey] || {}).length)) { writeInProject(fs, path, cwd, markerRel, JSON.stringify(marker, null, 2) + '\n', markerSt(fs, markerFile)); }
-  else { try { fs.rmSync(markerFile); } catch { /* none */ } }
+  if ((marker.added || []).length || Object.keys(marker.skill_files || {}).length || NEW_SKILL_KEYS.some((k) => Object.keys(marker[k] || {}).length) || marker.grok_rules === true || Object.values(HOOK_KINDS).some((k) => marker[k.key] || Object.keys(marker[k.filesKey] || {}).length)) { if (!remove && claudeAbsent) marker.claude_dir_created = true; writeInProject(fs, path, cwd, markerRel, JSON.stringify(marker, null, 2) + '\n', markerSt(fs, markerFile)); }
+  else {
+    try { fs.rmSync(markerFile); } catch { /* none */ }
+    // Only an empty folder that init created (the note says so); rmdir never removes a folder with anything in it
+    // The skills folder init made inside it goes first; both are removed only when empty
+    if (remove && marker.claude_dir_created === true) for (const d of [path.join('.claude', 'skills'), '.claude']) { try { if (fs.lstatSync(path.join(cwd, d)).isDirectory()) fs.rmdirSync(path.join(cwd, d)); } catch { /* not empty, or gone */ } }
+  }
   return `${remove ? 'Removed' : 'Done'}:\n${lines.join('\n')}${refusedText}${failed.length ? `\nFailed:\n${failed.join('\n')}` : ''}\n${remove ? '' : 'Commit these files so teammates and sub-agents in this project have Lode. Undo with: ' + runCmd(true) + ' --yes\n'}Nothing was sent to Lode.`;
 }
 
