@@ -187,8 +187,8 @@ Or copy [`skills/lode-integration-check/`](skills/lode-integration-check/) into 
 | File | For |
 | --- | --- |
 | [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc) | Grok Build rule. Copy into `.cursor/rules/` |
-| [`agents/AGENTS.md`](agents/AGENTS.md) | Snippet for an `AGENTS.md` file (Codex and other agents) |
-| [`agents/chatgpt.md`](agents/chatgpt.md) | Text for ChatGPT custom instructions or a project |
+| [`snippets/AGENTS.md`](snippets/AGENTS.md) | Snippet for an `AGENTS.md` file (Codex and other agents) |
+| [`snippets/chatgpt.md`](snippets/chatgpt.md) | Text for ChatGPT custom instructions or a project |
 | [`plugin.json`](plugin.json) + [`mcp.json`](mcp.json) | [Agent Plugins](https://agent-plugins.org) package (MCP server plus the skill): ChatGPT, Codex, Grok Build, VS Code |
 | [`.cursor-plugin/plugin.json`](.cursor-plugin/plugin.json) | Grok Build plugin: the MCP server, the rule and the skill |
 | [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | Claude Code plugins: `lode` (the MCP server and the skill) optional `lode-gate` (adds Lode's facts to Claude's context just before it installs a package Lode knows) and optional `lode-triage` (adds Lode's facts when a shell command fails with an integration error it recognises). `claude plugin marketplace add lode-hq/lode-mcp`, then `claude plugin install lode@lode` |

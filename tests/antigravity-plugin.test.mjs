@@ -46,3 +46,10 @@ test('LOD-354: every bundled skill loads (name matches its folder, description 1
 test('LOD-354: no root hooks.json, so the plugin runs no commands on install or use', () => {
   assert.equal(fs.existsSync('hooks.json'), false);
 });
+
+test('LOD-354: nothing under agents/ loads as an Antigravity subagent (paste-in snippets live in snippets/)', () => {
+  const md = fs.readdirSync('agents').filter((f) => f.endsWith('.md'));
+  assert.deepEqual(md, [], 'agents/<name>.md is a subagent path in Antigravity; snippets without frontmatter would fail validation');
+  const sub = fs.readdirSync('agents').filter((d) => fs.existsSync(path.join('agents', d, 'agent.md')));
+  assert.deepEqual(sub, []);
+});
