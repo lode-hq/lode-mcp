@@ -1,6 +1,6 @@
 {
   "name": "lode-triage",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Opt-in hook: when a shell command fails with an integration error it recognises, adds Lode's facts about that failure to the agent's context. Never blocks. Sends only the app, platform and a failure code.",
   "author": {
     "name": "Lode",
