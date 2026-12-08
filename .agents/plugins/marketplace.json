@@ -1,0 +1,20 @@
+{
+  "name": "lode",
+  "interface": {
+    "displayName": "Lode"
+  },
+  "plugins": [
+    {
+      "name": "lode-gate",
+      "source": {
+        "source": "local",
+        "path": "./claude/lode-gate"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

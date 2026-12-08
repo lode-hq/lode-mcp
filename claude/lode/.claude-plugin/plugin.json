@@ -1,6 +1,6 @@
 {
   "name": "lode",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Lode's MCP server and Integration Check skill: look up integration facts (what syncs, pricing, platform plans, regions, limits) before adding, recommending, or installing a third-party service.",
   "author": {
     "name": "Lode",

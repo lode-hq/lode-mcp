@@ -1,6 +1,6 @@
 # Lode Gate plugin: what it reads, writes and sends
 
-Lode Gate is a Claude Code hook. Installing this plugin is how you switch it on; uninstalling or disabling it switches it off. It never blocks a command, and if Lode is slow, offline or returns something unexpected, nothing changes.
+Lode Gate is a Claude Code hook, and a Codex hook from the same plugin folder. Installing this plugin is how you switch it on; uninstalling or disabling it switches it off. In Codex the hook stays off until you trust it in `/hooks` (unless your organisation manages hooks or Codex is started with `--dangerously-bypass-hook-trust`), and it runs only before shell commands, in warn mode (Codex doesn't support ask). Codex on Windows isn't supported yet. It never blocks a command, and if Lode is slow, offline or returns something unexpected, nothing changes.
 
 | What | Reads | Sends to Lode | Writes |
 |---|---|---|---|
@@ -11,3 +11,5 @@ Lode Gate is a Claude Code hook. Installing this plugin is how you switch it on;
 **What Lode keeps.** The fields above, with the date, the client (`lode-gate`) and an anonymous daily caller code; no IP address. See https://trylode.io/privacy/.
 
 **The code** is the same `gate.mjs` and `gate-packages.json` as in the Lode Integration Check skill (`skills/lode-integration-check/scripts/`), copied in unchanged. No dependencies, nothing runs on install.
+
+**In Codex** the hook reads the same things from Codex's hook input (the shell command, the session id, and `CLAUDE_PROJECT_DIR` if it is set, else the working folder) and sends the same request. It never sends Codex's turn, tool-call or agent ids, the model name or the transcript path. It skips a recorded review (`review_only`), and when Codex says the command runs on a remote machine (`tool_target_is_remote`) it looks at no file names. The Codex files are `.codex-plugin/plugin.json` and `hooks/codex.json`.
