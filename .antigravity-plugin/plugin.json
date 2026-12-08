@@ -1,0 +1,18 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "lode",
+  "displayName": "Lode",
+  "version": "0.1.0",
+  "description": "Source-linked facts about app integrations on GitHub, Stripe, Supabase, Vercel, n8n, Shopify and more. Check whether an integration works, what it needs and what it costs before your agent adds it.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Check with Lode which auth providers work with Supabase on Vercel, and what each one needs",
+    "Before adding Resend to this project, ask Lode whether it works on our stack",
+    "Use Lode to compare background job services for a Next.js app on Vercel"
+  ],
+  "author": { "name": "Lode", "url": "https://trylode.io" },
+  "homepage": "https://trylode.io",
+  "repository": "https://github.com/lode-hq/lode-mcp",
+  "license": "MIT",
+  "keywords": ["integrations", "mcp", "stack", "vendors", "supabase", "vercel", "stripe", "n8n"]
+}

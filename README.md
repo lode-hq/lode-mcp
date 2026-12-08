@@ -108,6 +108,22 @@ url = "https://trylode.io/mcp"
 gemini extensions install https://github.com/lode-hq/lode-mcp
 ```
 
+**Antigravity (app, IDE and CLI):** install the Lode plugin from this repository. It adds the Lode MCP server and the Lode Integration Check skill:
+
+```bash
+agy plugin install https://github.com/lode-hq/lode-mcp
+```
+
+Or add the server alone to `~/.gemini/config/mcp_config.json` (or `.agents/mcp_config.json` in a workspace):
+
+```json
+{
+  "mcpServers": {
+    "lode": { "serverUrl": "https://trylode.io/mcp" }
+  }
+}
+```
+
 **Any other client** that supports Streamable HTTP: point it at `https://trylode.io/mcp`.
 
 ## Tools
@@ -127,6 +143,11 @@ gemini extensions install https://github.com/lode-hq/lode-mcp
 | `request_coverage` | Tell Lode about an integration it doesn't cover yet |
 | `report_choice` | Tell Lode which app was chosen and why (only if the user agrees) |
 | `report_error` | Report a fact that looks wrong |
+| `check_claim` | Before stating a fact about an integration (price, regions, what syncs, plan, setup, limits): whether Lode's sources support it, with the sourced fact |
+| `write_decision_record` | Once an integration is chosen: a short decision record in Markdown to save in the project, with Lode's facts and links |
+| `watch_stack` | Only if the user agrees: watch a project's Lode records for changes |
+| `get_watch_changes` | What changed for the records a watch covers, newest first |
+| `get_more_tools` | When no Lode tool answers the need: say what kind of answer was wanted |
 
 The first six and `check_stack` only read. `triage_integration` keeps only the app, the platform and the symptom code, never error messages or code; what happened next only if the user chooses to share it. `check_stack` and `check_stack_overlap` keep the stack only if asked to share it. The three feedback tools send structured, anonymous values only, and only when the user agrees. See [privacy](https://trylode.io/privacy/).
 
@@ -166,8 +187,8 @@ Or copy [`skills/lode-integration-check/`](skills/lode-integration-check/) into 
 | File | For |
 | --- | --- |
 | [`agents/cursor/lode.mdc`](agents/cursor/lode.mdc) | Grok Build rule. Copy into `.cursor/rules/` |
-| [`agents/AGENTS.md`](agents/AGENTS.md) | Snippet for an `AGENTS.md` file (Codex and other agents) |
-| [`agents/chatgpt.md`](agents/chatgpt.md) | Text for ChatGPT custom instructions or a project |
+| [`snippets/AGENTS.md`](snippets/AGENTS.md) | Snippet for an `AGENTS.md` file (Codex and other agents) |
+| [`snippets/chatgpt.md`](snippets/chatgpt.md) | Text for ChatGPT custom instructions or a project |
 | [`plugin.json`](plugin.json) + [`mcp.json`](mcp.json) | [Agent Plugins](https://agent-plugins.org) package (MCP server plus the skill): ChatGPT, Codex, Grok Build, VS Code |
 | [`.cursor-plugin/plugin.json`](.cursor-plugin/plugin.json) | Grok Build plugin: the MCP server, the rule and the skill |
 | [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | Claude Code plugins: `lode` (the MCP server and the skill) optional `lode-gate` (adds Lode's facts to Claude's context just before it installs a package Lode knows) and optional `lode-triage` (adds Lode's facts when a shell command fails with an integration error it recognises). `claude plugin marketplace add lode-hq/lode-mcp`, then `claude plugin install lode@lode` |

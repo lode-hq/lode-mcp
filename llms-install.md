@@ -44,4 +44,4 @@ Ask: "Use Lode to list the platforms it covers." Cline should call `list_ecosyst
 
 ## Optional: a rules line
 
-To have the agent check Lode before it adds any integration, add the snippet in [`agents/AGENTS.md`](agents/AGENTS.md) to the project's instructions file. It uses `https://trylode.io/mcp?src=rules`.
+To have the agent check Lode before it adds any integration, add the snippet in [`snippets/AGENTS.md`](snippets/AGENTS.md) to the project's instructions file. It uses `https://trylode.io/mcp?src=rules`.
