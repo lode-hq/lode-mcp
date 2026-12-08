@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Lode Gate (LOD-231): an opt-in Claude Code PreToolUse hook. Just before the agent installs a package on Lode's list
+// Lode Gate (LOD-231): an opt-in Claude Code PreToolUse hook (also a Codex one through the lode-gate plugin, LOD-262). Just before the agent installs a package on Lode's list
 // (gate-packages.json, from https://trylode.io/api/stack-signals.json), it adds Lode's facts to the agent's context.
 // Switched on only by a person's choice: `node lode.mjs init --gate --yes`, `npx trylode setup --gate --yes`, or installing
-// the `lode-gate` Claude Code plugin (LOD-262); each has its own remove. See PERMISSIONS.md.
+// the `lode-gate` plugin in Claude Code or Codex (LOD-262); each has its own remove. See PERMISSIONS.md.
 //
 // What it sends, only when an install names a package on Lode's list: those package names, the package manager,
 // Lode platform codes found from config file NAMES in the project (never their contents), the mode and a random
@@ -149,6 +149,8 @@ function sessionCode(sessionId) {
 
 export async function run(input, { fetchImpl = globalThis.fetch, env = process.env, mode = 'warn' } = {}) {
   if (!input || !['Bash', 'PowerShell'].includes(input.tool_name)) return null;
+  // Codex (LOD-262): a recorded review (review_only) runs nothing, so there is no install to check.
+  if (input.review_only === true) return null;
   const command = input.tool_input?.command;
   const found = parseInstall(command);
   if (!found.length) return null;
@@ -158,7 +160,8 @@ export async function run(input, { fetchImpl = globalThis.fetch, env = process.e
   const matched = found.filter((p) => known[p.system]?.has(p.name));
   if (!matched.length) return null; // nothing on Lode's list: no request at all
   const root = typeof env.CLAUDE_PROJECT_DIR === 'string' && env.CLAUDE_PROJECT_DIR ? env.CLAUDE_PROJECT_DIR : (typeof input.cwd === 'string' ? input.cwd : null);
-  const platforms = root ? Object.keys(PLATFORM_FILES).filter((p) => PLATFORM_FILES[p].some((f) => { try { return fs.existsSync(path.join(root, f)); } catch { return false; } })) : [];
+  // Codex (LOD-262): tool_target_is_remote means this machine's folder isn't the command's, so no file names are looked at
+  const platforms = root && input.tool_target_is_remote !== true ? Object.keys(PLATFORM_FILES).filter((p) => PLATFORM_FILES[p].some((f) => { try { return fs.existsSync(path.join(root, f)); } catch { return false; } })) : [];
   const body = {
     packages: [...new Map(matched.map((p) => [`${p.system}:${p.name}`, { system: p.system, name: p.name }])).values()].slice(0, 10),
     platforms,

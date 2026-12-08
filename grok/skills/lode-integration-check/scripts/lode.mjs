@@ -25,7 +25,7 @@
 //                                             why an integration fails: Lode's sourced facts for that kind of failure
 //   node lode.mjs watch [--share] [--project-code]   ask Lode to watch the kept integrations in lode-integrations.json (only with --share)
 //   node lode.mjs watch changes [--since d]   what changed in Lode for the watched integrations; watch stop deletes the watch
-//   node lode.mjs init [--client claude|cursor|vscode|gemini|codex|all] [--yes] [--remove]
+//   node lode.mjs init [--client claude|cursor|vscode|gemini|codex|opencode|all] [--yes] [--remove]
 //                                             add Lode to this project so every teammate and sub-agent has it (shows the files first)
 //
 // What Lode receives: the app, platform and options in each request (for find and request: the needs,
@@ -56,7 +56,7 @@ import { pathToFileURL } from 'node:url';
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 // The skill's version (year.month.day of its last change; a test makes every change bump it), sent in the user agent
 // so Lode can count which copies agents run. Copies before 03-12-2026 all sent 0.1.
-export const SKILL_VERSION = '2026.12.8.2';
+export const SKILL_VERSION = '2026.12.9';
 const UA = process.env.LODE_UA || `lode-skill/${SKILL_VERSION} (+https://trylode.io/agents/)`;
 
 export const NAMES = { xero: 'Xero', 'quickbooks-online': 'QuickBooks Online', hubspot: 'HubSpot', shopify: 'Shopify', stripe: 'Stripe', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', n8n: 'n8n', lovable: 'Lovable', replit: 'Replit', linear: 'Linear', github: 'GitHub', langchain: 'LangChain', cursor: 'Grok Build', cloudflare: 'Cloudflare' };
@@ -81,6 +81,8 @@ export const PLATFORMS = {
 
 const norm = (s = '') => String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
 const slugish = (s = '') => norm(s).replace(/ /g, '-');
+// A Lode record id, app--platform (as WATCH_ID): the only server id used in a file name or a lookup (LOD-336 review).
+const RECORD_ID = /^[a-z0-9][a-z0-9-]{0,80}--[a-z0-9][a-z0-9-]{0,40}$/;
 
 export function platformSlug(input) {
   const n = norm(input);
@@ -241,6 +243,7 @@ function idFor(app, index) {
   if (String(app).toLowerCase() === 'none') return 'none';
   const hits = matchApp(app, (index.integrations || []).map((i) => ({ ...i, name: i.app })));
   if (hits.length !== 1) throw new Error(hits.length ? `"${app}" matches more than one app: ${hits.map((h) => h.app).join('; ')}` : `Lode has no record of "${app}" on ${index.name}`);
+  if (!RECORD_ID.test(hits[0].id)) throw new Error(`Lode returned an id for "${app}" that is not a Lode record id`);
   return hits[0].id;
 }
 
@@ -387,7 +390,10 @@ export function readLocal(path = localPath()) {
   if (!f || typeof f !== 'object' || !Array.isArray(f.integrations)) throw new Error(`${LOCAL_FILE} is not in the expected format; fix or remove it`);
   return f;
 }
-const writeLocal = (f, path = localPath()) => writeFileSync(path, JSON.stringify(f, null, 2) + '\n');
+// LOD-336: every string goes through cleanOutput before it is saved, so hidden characters in a server value (tag
+// characters, bidi marks, escape sequences) never reach an agent that reads the file later.
+export const cleanDeep = (v) => (typeof v === 'string' ? cleanOutput(v) : Array.isArray(v) ? v.map(cleanDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [cleanOutput(k), cleanDeep(x)])) : v);
+const writeLocal = (f, path = localPath()) => writeFileSync(path, JSON.stringify(cleanDeep(f), null, 2) + '\n');
 const freshFile = () => ({ version: 1, project: newProject(), share: false, integrations: [] });
 const DAY = 86400000;
 export const daysBetween = (from, to = new Date()) => { const a = Date.parse(from); return Number.isFinite(a) ? Math.max(0, Math.floor((new Date(to).getTime() - a) / DAY)) : undefined; };
@@ -530,13 +536,13 @@ export function parseAdr(text) {
   return meta.lode_adr ? { meta, body: text.slice(m[0].length) } : null;
 }
 const ADR_KEYS = ['lode_adr', 'project', 'platform', 'considered', 'chosen', 'reason', 'status', 'constraints', 'workarounds', 'decided', 'updated', 'rechecked', 'switched_to'];
-export const adrFrontmatter = (meta) => `---\n${ADR_KEYS.filter((k) => meta[k] !== undefined).map((k) => `${k}: ${JSON.stringify(meta[k])}`).join('\n')}\n---\n`;
+export const adrFrontmatter = (meta) => `---\n${ADR_KEYS.filter((k) => meta[k] !== undefined).map((k) => `${k}: ${JSON.stringify(cleanDeep(meta[k]))}`).join('\n')}\n---\n`;
 const label = (c) => c.replace(/-/g, ' ');
 export function adrCodesBlock(meta) {
   const c = meta.constraints || [], w = meta.workarounds || [];
-  return ['<!-- lode:codes -->', `Constraints hit: ${c.length ? c.map(label).join(', ') : 'none recorded'}`, '', `Workarounds built: ${w.length ? w.map(label).join(', ') : 'none recorded'}`, '<!-- /lode:codes -->'].join('\n');
+  return ['<!-- lode:codes -->', `Constraints hit: ${c.length ? c.map((x) => oneLine(label(x))).join(', ') : 'none recorded'}`, '', `Workarounds built: ${w.length ? w.map((x) => oneLine(label(x))).join(', ') : 'none recorded'}`, '<!-- /lode:codes -->'].join('\n');
 }
-const statusLine = (meta) => `**Status:** ${meta.status} (${dmy(meta.updated || meta.decided)})${meta.switched_to ? `, switched to ${meta.switched_to}` : ''}`;
+const statusLine = (meta) => oneLine(`**Status:** ${meta.status} (${dmy(meta.updated || meta.decided)})${meta.switched_to ? `, switched to ${meta.switched_to}` : ''}`);
 
 // The facts for one option, each line with its Lode page and last-verified date. Built only from the
 // public record; anything the record doesn't hold is "not documented", never "not supported".
@@ -563,14 +569,14 @@ export function adrFacts(opt, ecoName) {
 export function adrMarkdown(meta, options, ecoName, n) {
   const chosen = options.find((o) => o.chosen);
   const title = `# ${String(n).padStart(3, '0')}. ${chosen?.rec?.app?.name || chosen?.name || meta.chosen} for ${ecoName}`;
-  return [
-    adrFrontmatter(meta) + title, '', statusLine(meta), '',
-    '## Context', `Integration needed on ${ecoName}. Options considered: ${options.map((o) => o.rec?.app?.name || o.name).join(', ')}.`, '',
-    '## Decision', `Chose ${chosen?.rec?.app?.name || chosen?.name || meta.chosen}${meta.reason ? `. Main reason: ${label(meta.reason)}` : ''}.`, '',
+  return cleanOutput([
+    adrFrontmatter(meta) + oneLine(title), '', statusLine(meta), '',
+    '## Context', oneLine(`Integration needed on ${ecoName}. Options considered: ${options.map((o) => o.rec?.app?.name || o.name).join(', ')}.`), '',
+    '## Decision', oneLine(`Chose ${chosen?.rec?.app?.name || chosen?.name || meta.chosen}${meta.reason ? `. Main reason: ${label(meta.reason)}` : ''}.`), '',
     '## Constraints and workarounds', adrCodesBlock(meta), '',
-    `## Facts from Lode on ${dmy(meta.decided)}`, ...options.flatMap((o) => [...adrFacts(o, ecoName), '']),
+    `## Facts from Lode on ${dmy(meta.decided)}`, ...options.flatMap((o) => [...adrFacts(o, ecoName).map(oneLine), '']),
     'Facts are from Lode\'s public records (trylode.io), each with its Lode page and last-verified date. Anything not listed is not documented by Lode, which does not mean it is unsupported. Re-check with: node lode.mjs recheck', '',
-  ].join('\n');
+  ].join('\n')); // LOD-336: the whole record is generated, so all of it is cleaned
 }
 
 // Update the frontmatter, the status line and the codes block; the rest of the file is left as written
@@ -579,9 +585,12 @@ export function applyAdrUpdate(text, changes) {
   if (!p) throw new Error('not a Lode decision record (no lode_adr frontmatter)');
   const meta = { ...p.meta, ...changes };
   for (const k of ['constraints', 'workarounds']) if (changes[k]) meta[k] = [...new Set([...(p.meta[k] || []), ...changes[k]])];
-  let body = p.body.replace(/^\*\*Status:\*\*.*$/m, statusLine(meta));
-  body = /<!-- lode:codes -->[\s\S]*?<!-- \/lode:codes -->/.test(body) ? body.replace(/<!-- lode:codes -->[\s\S]*?<!-- \/lode:codes -->/, adrCodesBlock(meta)) : `${body.trimEnd()}\n\n## Constraints and workarounds\n${adrCodesBlock(meta)}\n`;
-  return { meta, text: adrFrontmatter(meta) + body };
+  // LOD-336: the parts written here are cleaned; the rest of the file is the user's and stays as written. Replacements
+  // are functions, so a "$" in a value is never read as a replacement pattern.
+  const status = cleanOutput(statusLine(meta)), codes = cleanOutput(adrCodesBlock(meta));
+  let body = p.body.replace(/^\*\*Status:\*\*.*$/m, () => status);
+  body = /<!-- lode:codes -->[\s\S]*?<!-- \/lode:codes -->/.test(body) ? body.replace(/<!-- lode:codes -->[\s\S]*?<!-- \/lode:codes -->/, () => codes) : `${body.trimEnd()}\n\n## Constraints and workarounds\n${codes}\n`;
+  return { meta, text: cleanOutput(adrFrontmatter(meta)) + body };
 }
 
 // What --share sends for a decision: codes and ids only
@@ -638,6 +647,7 @@ async function adr(platform, opts) {
   const resolve = (a) => {
     const hits = matchApp(a, entries);
     if (hits.length > 1) throw new Error(`"${a}" matches more than one app on ${index.name}: ${hits.map((h) => h.app).join('; ')}. Use the exact name`);
+    if (hits.length && !RECORD_ID.test(hits[0].id)) throw new Error(`Lode returned an id for "${a}" that is not a Lode record id`);
     return hits.length ? { key: hits[0].id, name: hits[0].app, id: hits[0].id } : { key: slugish(a).slice(0, 60), name: a.slice(0, 60) };
   };
   let options;
@@ -660,7 +670,10 @@ async function adr(platform, opts) {
   const n = nextAdrNumber();
   if (viaLink(join(adrDir(), 'x.md'))) return `${ADR_DIR} is a link or sits under one, so the Lode skill won't write a decision record there. Nothing was written.`;
   mkdirSync(adrDir(), { recursive: true });
-  const file = join(ADR_DIR, `${String(n).padStart(3, '0')}-${eco}-${String(chosenKey).split('--')[0]}.md`);
+  const file = join(ADR_DIR, `${String(n).padStart(3, '0')}-${eco}-${String(chosenKey).split('--')[0].replace(/[^a-z0-9-]/g, '')}.md`);
+  // LOD-336 review: the file is always directly inside the decision-record folder.
+  const rel = relativePath(adrDir(), resolvePath(process.cwd(), file));
+  if (!rel || rel.startsWith('..') || isAbsolutePath(rel) || /[\\/]/.test(rel)) return 'Not written: the decision record\'s file name would leave the decision-record folder.';
   writeFileSync(join(process.cwd(), file), adrMarkdown(meta, options, index.name, n));
   let text = `Wrote ${file} (status ${meta.status}). It holds Lode's facts for each option, with links and last-verified dates.${chosenOpt.rec ? ` Saved the choice to ${LOCAL_FILE} too, so recheck and drop keep the record current.` : ''}\nWhen it ships or hits a limit: node lode.mjs adr --update ${file} --status shipped [--constraint ${CONSTRAINTS[0]}] [--workaround ${WORKAROUNDS[0]}]`;
   text += opts.share === true ? `\n${await shareDecision(meta)}` : `\nNot sent to Lode. Only if the user agrees to share the decision's codes anonymously, run: node lode.mjs adr --update ${file} --share`;
@@ -1196,7 +1209,12 @@ export const KNOWN_MDCS = [RULES_MDC, rulesMdc(RULE), rulesMdc(RULE_V1)];
 // LOD-306: the Codex server block (.codex/config.toml), for either address init writes.
 export const codexBlock = (u) => `# lode:mcp (added by lode init; npx trylode remove --yes takes it out)\n[mcp_servers.lode]\nurl = "${u}"\n`;
 export const KNOWN_TOMLS = [SETUP_URL, LODE_URL].map(codexBlock);
-export const INIT_CLIENTS = ['claude', 'cursor', 'vscode', 'gemini', 'codex', 'all'];
+// LOD-339: OpenCode's server entry (opencode.json at the project root, under mcp.servers; OpenCode docs read 06-12-2026).
+// It always carries the channel code `opencode`; --remove also recognises the other two addresses.
+export const OPENCODE_URL = 'https://trylode.io/mcp?src=opencode';
+export const opencodeEntry = (u = OPENCODE_URL) => ({ type: 'remote', url: u });
+export const opencodeSnippet = () => JSON.stringify({ mcp: { servers: { lode: opencodeEntry() } } });
+export const INIT_CLIENTS = ['claude', 'cursor', 'vscode', 'gemini', 'codex', 'opencode', 'all'];
 async function initCmd({ client = 'all', yes = false, remove = false, gate = false, triage = false, verify = false, gateMode = 'warn', gateShared = false, rules = true, agentsMd = true, src = null } = {}) {
   const serverUrl = src === 'setup' ? SETUP_URL : LODE_URL;
   // The command the user or agent should run next: npx trylode's own when called through it (security review
@@ -1230,6 +1248,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     try { const s2 = fs.fstatSync(fd); if (!s2.isFile() || s2.ino !== st.ino) return { bad: 'changed while being read.' }; return { text: fs.readFileSync(fd, 'utf8'), st }; } finally { fs.closeSync(fd); }
   };
   try { if (!fs.lstatSync(path.join(cwd, '.claude')).isDirectory()) return '.claude is not a folder, so lode init won\'t write there. Nothing was written.'; } catch { /* absent: created when needed */ }
+  const claudeAbsent = !fs.existsSync(path.join(cwd, '.claude')); // LOD-339 review: remove deletes an empty .claude only if init made it
   const NEW_SKILL_KEYS = ['agents_skill_files', 'github_skill_files']; // LOD-328: the .agents and .github skill copies
   let marker = { added: [], skill_files: {} };
   const mr = readSafe(markerRel);
@@ -1269,7 +1288,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   // as also reading .claude and .agents). Grok Build reads .claude/skills/ and .agents/skills/. Each copy has its own key in the marker (an older
   // marker without the new keys is unchanged), a fixed folder and a fixed file list.
   const skillSpots = [{ rel: path.join('.claude', 'skills', 'lode-integration-check'), key: 'skill_files', want: true },
-    { rel: path.join('.agents', 'skills', 'lode-integration-check'), key: 'agents_skill_files', want: on('codex', 'gemini') },
+    { rel: path.join('.agents', 'skills', 'lode-integration-check'), key: 'agents_skill_files', want: on('codex', 'gemini', 'opencode') },
     { rel: path.join('.github', 'skills', 'lode-integration-check'), key: 'github_skill_files', want: on('vscode') }];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const plan = [], refused = [];
@@ -1282,16 +1301,16 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     text = rd.text;
     if (text != null) {
       try { cur = JSON.parse(text); } catch { cur = undefined; }
-      if (!cur || typeof cur !== 'object' || Array.isArray(cur) || (cur[t.key] != null && (typeof cur[t.key] !== 'object' || Array.isArray(cur[t.key])))) {
-        refused.push(`${t.file}: not plain JSON that lode init can safely edit (comments, trailing commas or another shape). Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`); continue;
+      if (!cur || typeof cur !== 'object' || Array.isArray(cur) || (cur[t.key] !== undefined && (cur[t.key] === null || typeof cur[t.key] !== 'object' || Array.isArray(cur[t.key])))) {
+        refused.push(`${t.file}: not plain JSON that lode init can safely edit (comments, trailing commas or another shape).${remove ? '' : ` Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`}`); continue;
       }
-      if (!lossless(text)) { refused.push(`${t.file}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key). Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`); continue; }
+      if (!lossless(text)) { refused.push(`${t.file}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key).${remove ? '' : ` Add this entry by hand under "${t.key}": "lode": ${JSON.stringify(t.entry)}`}`); continue; }
     }
     const indent = (text?.match(/\n([ \t]+)"/) || [])[1] || 2;
     const has = cur[t.key] && Object.prototype.hasOwnProperty.call(cur[t.key], 'lode');
     const ours = (marker.added || []).find((a) => a.file === t.file);
     if (remove) {
-      if (has && (t.alts.some((a) => same(cur[t.key].lode, a)) || (ours && same(cur[t.key].lode, ours.entry)))) plan.push({ do: 'remove', file: t.file, key: t.key, keyCreated: ours?.key_created === true, f, cur, indent, created: !!ours?.created, st: rd.st, eol: /\r\n/.test(text ?? '') });
+      if (has && t.alts.some((a) => same(cur[t.key].lode, a))) plan.push({ do: 'remove', file: t.file, key: t.key, keyCreated: ours?.key_created === true, f, cur, indent, created: !!ours?.created, st: rd.st, eol: /\r\n/.test(text ?? '') });
       else if (has) refused.push(`${t.file}: its "lode" entry isn't the one lode init adds, so it was left alone.`);
     } else if (!has) plan.push({ do: 'add', file: t.file, key: t.key, f, cur, indent, entry: t.entry, created: text == null, st: rd.st, eol: /\r\n/.test(text ?? '') });
   }
@@ -1337,7 +1356,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     // LOD-306: Codex and Copilot read AGENTS.md; Gemini CLI reads GEMINI.md by default. Copilot's own file gets the
     // line only when AGENTS.md is left out (--no-agents-md), so no agent reads it twice. Grok's terminal rules: below.
     if (want('claude')) ruleTargets.push({ file: 'CLAUDE.md', kind: 'md', create: true });
-    if (want('claude', 'vscode', 'codex')) ruleTargets.push({ file: 'AGENTS.md', kind: 'md', create: agentsMd });
+    // LOD-339: OpenCode reads AGENTS.md too (and falls back to CLAUDE.md), so it gets no rules file of its own
+    if (want('claude', 'vscode', 'codex', 'opencode')) ruleTargets.push({ file: 'AGENTS.md', kind: 'md', create: agentsMd });
     if (want('cursor')) ruleTargets.push({ file: path.join('.cursor', 'rules', 'lode.mdc'), kind: 'mdc', create: true });
     if (want('vscode') && (remove || !agentsMd)) ruleTargets.push({ file: path.join('.github', 'copilot-instructions.md'), kind: 'md', create: true });
     if (want('gemini')) ruleTargets.push({ file: 'GEMINI.md', kind: 'md', create: true });
@@ -1412,7 +1432,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       const byHand = `Add these lines by hand if you want Lode in Codex:\n${codexBlock(serverUrl)}`;
       const noted = (marker.added || []).find((a) => a.file === rel);
       if (remove) {
-        if (block && noted) plan.push({ do: 'rules-remove', file: rel, f: path.join(cwd, rel), text, st: r.st, kind: 'toml', block });
+        if (block && noted) plan.push({ do: 'rules-remove', file: rel, f: path.join(cwd, rel), text, st: r.st, kind: 'toml', block, created: noted.created === true });
         else if (noted || (text != null && text.includes('lode:mcp'))) refused.push(`${rel}: the "lode" block isn't where lode init put it, or lines were added under it, so it was left alone. Remove [mcp_servers.lode] by hand.`);
       } else if (!block) {
         if (clash) refused.push(`${rel}: has a "lode" server, an mcp_servers entry or TOML that lode init can't safely add to, so it was left alone. ${byHand}`);
@@ -1420,10 +1440,53 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       }
     }
   }
+  // LOD-339 (OpenCode docs read 06-12-2026): OpenCode reads opencode.json or opencode.jsonc at the project root (or in
+  // .opencode/), with servers under mcp.servers.<name> (type "remote", url). Init edits only a root opencode.json that is
+  // strict JSON, with no opencode.jsonc beside it (comments are never rewritten away), "mcp" and "mcp.servers" plain
+  // objects and nothing else directly under "mcp" (the older form, mcp.<name> with "enabled", is never mixed with the
+  // current one). An existing "lode" entry is updated only when it is one init writes (another address); any other is
+  // left alone. Everything else is refused with the snippet to add by hand. --remove takes out only the "lode" entry
+  // init added, and "servers", "mcp" or the file only when the note says init created them and they are now empty.
+  if (on('opencode')) {
+    const rel = 'opencode.json';
+    const entry = opencodeEntry();
+    const alts = [OPENCODE_URL, SETUP_URL, LODE_URL].map(opencodeEntry);
+    const byHand = `Add this to opencode.json by hand if you want Lode in OpenCode: ${opencodeSnippet()}`;
+    const plainObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+    const noted = (marker.added || []).find((a) => a.file === rel);
+    const exists = (r) => { try { return !!fs.lstatSync(path.join(cwd, r)); } catch { return false; } };
+    const rd = safe(rel) ? readSafe(rel) : { bad: "it is a link, so lode init won't touch it." };
+    if (rd.bad) { if (!remove || exists(rel)) refused.push(`${rel}: ${rd.bad}${remove ? '' : ` ${byHand}`}`); }
+    else if (!remove && exists('opencode.jsonc')) refused.push(`opencode.jsonc: OpenCode's config here may have comments, which lode init won't rewrite, so nothing was changed. ${byHand}`);
+    else if (rd.text != null || !remove) {
+      const text = rd.text;
+      let cur = {};
+      if (text != null) { try { cur = JSON.parse(text); } catch { cur = undefined; } }
+      const mcp = cur?.mcp, servers = plainObj(mcp) ? mcp.servers : undefined;
+      if (text != null && (!plainObj(cur) || (mcp !== undefined && !plainObj(mcp)) || (servers !== undefined && !plainObj(servers)))) refused.push(`${rel}: not plain JSON that lode init can safely edit (comments, trailing commas or another shape). ${remove ? '' : byHand}`);
+      else if (text != null && !lossless(text)) refused.push(`${rel}: writing it back would change other entries (a number that can't be kept exactly, or a repeated key). ${remove ? '' : byHand}`);
+      else if (plainObj(mcp) && Object.keys(mcp).some((k) => k !== 'servers')) { if (!remove || noted) refused.push(`${rel}: has servers directly under "mcp" (the older form), which lode init won't mix with "mcp.servers", so it was left alone. ${remove ? '' : byHand}`); }
+      else {
+        const has = plainObj(servers) && Object.prototype.hasOwnProperty.call(servers, 'lode');
+        const known = has && alts.some((a) => same(servers.lode, a));
+        const indent = (text?.match(/\n([ \t]+)"/) || [])[1] || 2;
+        const base = { file: rel, kind: 'opencode', f: path.join(cwd, rel), cur, indent, st: rd.st, eol: /\r\n/.test(text ?? ''), noted };
+        if (remove) {
+          if (known) plan.push({ ...base, do: 'oc-remove', created: noted?.created === true });
+          else if (has) refused.push(`${rel}: its "lode" entry isn't the one lode init adds, so it was left alone.`);
+        } else if (!has) plan.push({ ...base, do: 'oc-add', entry, created: text == null });
+        else if (!known) refused.push(`${rel}: has a "lode" entry that isn't one lode init writes, so it was left alone. ${byHand}`);
+        else if (!same(servers.lode, entry)) plan.push({ ...base, do: 'oc-update', entry, created: false });
+      }
+    }
+  }
   const refusedText = refused.length ? `\nNot changed:\n${refused.map((r) => `  ${r}`).join('\n')}` : '';
   if (!plan.length) return (remove ? 'Nothing to remove that lode init added.' : 'Lode is already set up in this project.') + refusedText;
   const lines = plan.map((p) => p.do === 'add' ? `  ${p.file}: ${p.created ? 'create it with' : 'add'} one entry "lode" -> ${serverUrl}${p.created ? '' : ' (other entries unchanged)'}`
     : p.do === 'remove' ? `  ${p.file}: remove the "lode" entry lode init added (other entries unchanged)${p.created ? '; delete the file if nothing else is left in it' : ''}`
+    : p.do === 'oc-add' ? `  ${p.file}: ${p.created ? 'create it with' : 'add, under "mcp" > "servers",'} one server "lode" -> ${OPENCODE_URL}${p.created ? '' : ' (other entries unchanged)'} (OpenCode)`
+    : p.do === 'oc-update' ? `  ${p.file}: change the "lode" server an earlier lode init added to ${OPENCODE_URL} (other entries unchanged)`
+    : p.do === 'oc-remove' ? `  ${p.file}: remove the "lode" server lode init added (other entries unchanged)${p.created ? '; delete the file if nothing else is left in it' : ''}`
     : p.do === 'rules-add' && p.kind === 'toml' ? `  ${p.file}: ${p.text == null ? 'create it with' : 'add, at the end,'} one server "lode" -> ${serverUrl}${p.text == null ? '' : '; nothing else in the file changes'} (Codex reads it in a trusted project)`
     : p.do === 'rules-remove' && p.kind === 'toml' ? `  ${p.file}: remove the "lode" server lode init added (nothing else in the file changes)`
     : p.do === 'rules-add' ? `  ${p.file}: ${p.text == null ? 'create it with' : 'add, at the end,'} the Lode rules lines (the agent checks Lode before it adds an integration, and writes a decision record in docs/adr/)${p.text == null ? '' : '; nothing else in the file changes'}`
@@ -1447,6 +1510,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   const failed = [];
   const content = (kind) => (kind === 'mdc' ? RULES_MDC : kind === 'toml' ? codexBlock(serverUrl) : RULES_BLOCK);
   const unchanged = (fd, st) => { const s = fs.fstatSync(fd); return s.isFile() && s.ino === st.ino && s.dev === st.dev && s.size === st.size && s.mtimeMs === st.mtimeMs; };
+  // Should-fix (Paul yes, 06-12-2026): remove checks the file it read is still the same file before it unlinks it, as the rules-file remove does.
+  const removeUnchanged = (p) => { const fd = fs.openSync(p.f, fs.constants.O_RDONLY | NOFOLLOW); try { if (!unchanged(fd, p.st)) throw new Error('changed while lode init ran'); } finally { fs.closeSync(fd); } fs.unlinkSync(p.f); };
   const rulesWrite = (p) => {
     if (!safe(p.file)) throw new Error('a link appeared');
     if (p.text == null) {
@@ -1473,12 +1538,41 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     let empty = false;
     try {
       if (!unchanged(fd, p.st)) throw new Error('changed while lode init ran');
-      if (!next.trim()) empty = true;
+      // A config.toml is deleted only when init created it (the note can only narrow this); instruction files when blank
+      if (!next.trim() && (p.kind !== 'toml' || p.created)) empty = true;
       else { fs.ftruncateSync(fd, 0); fs.writeSync(fd, next, 0); }
     } finally { fs.closeSync(fd); }
     if (empty) fs.unlinkSync(p.f); // unlink removes a link itself, never its target
   };
+  // LOD-339: opencode.json is written by the same link-proof writer, then read back: everything outside mcp.servers.lode
+  // must be exactly as it was.
+  const ocWrite = (p, next) => {
+    const out = JSON.stringify(next, null, p.indent) + '\n';
+    writeInProject(fs, path, cwd, p.file, p.eol ? out.replace(/\n/g, '\r\n') : out, p.st ?? null);
+    const back = JSON.parse(out), cm = p.cur.mcp || {}, cs = cm.servers || {};
+    for (const k of Object.keys(p.cur)) if (k !== 'mcp' && !same(back[k], p.cur[k])) throw new Error(`${p.file} changed unexpectedly`);
+    for (const k of Object.keys(cm)) if (k !== 'servers' && !same(back.mcp?.[k], cm[k])) throw new Error(`${p.file} changed unexpectedly`);
+    for (const k of Object.keys(cs)) if (k !== 'lode' && !same(back.mcp?.servers?.[k], cs[k])) throw new Error(`${p.file} changed unexpectedly`);
+  };
   for (const p of plan) {
+    if (p.do === 'oc-add' || p.do === 'oc-update') {
+      const mcp = p.cur.mcp || {};
+      ocWrite(p, { ...p.cur, mcp: { ...mcp, servers: { ...(mcp.servers || {}), lode: p.entry } } });
+      const prev = p.noted || {};
+      const rec = p.do === 'oc-add'
+        ? { file: p.file, created: p.created, entry: p.entry, ...(!p.created && p.cur.mcp == null ? { mcp_created: true } : {}), ...(!p.created && mcp.servers == null ? { servers_created: true } : {}) }
+        : { ...prev, file: p.file, created: prev.created === true, entry: p.entry };
+      marker.added = [...(marker.added || []).filter((a) => a.file !== p.file), rec];
+    }
+    if (p.do === 'oc-remove') {
+      const n = p.noted || {};
+      const next = { ...p.cur, mcp: { ...p.cur.mcp, servers: { ...p.cur.mcp.servers } } }; delete next.mcp.servers.lode;
+      const made = (k) => n.created === true || n[k] === true;
+      if (made('servers_created') && !Object.keys(next.mcp.servers).length) delete next.mcp.servers;
+      if (made('mcp_created') && !Object.keys(next.mcp).length) delete next.mcp;
+      if (n.created === true && !Object.keys(next).length) removeUnchanged(p); else ocWrite(p, next);
+      marker.added = (marker.added || []).filter((a) => a.file !== p.file);
+    }
     if (p.do === 'add') {
       write(p, { ...p.cur, [p.key]: { ...(p.cur[p.key] || {}), lode: p.entry } });
       marker.added = [...(marker.added || []).filter((a) => a.file !== p.file), { file: p.file, created: p.created, entry: p.entry, ...(p.cur[p.key] == null && !p.created ? { key_created: true } : {}) }];
@@ -1486,7 +1580,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     if (p.do === 'remove') {
       const next = { ...p.cur, [p.key]: { ...p.cur[p.key] } }; delete next[p.key].lode;
       if (p.keyCreated && !Object.keys(next[p.key]).length) delete next[p.key];
-      if (p.created && !Object.keys(next[p.key] ?? {}).length && Object.keys(next).length === 1) fs.rmSync(p.f); else write(p, next);
+      if (p.created && !Object.keys(next[p.key] ?? {}).length && Object.keys(next).length === 1) removeUnchanged(p); else write(p, next);
       marker.added = (marker.added || []).filter((a) => a.file !== p.file);
     }
     if (p.do === 'rules-add' || p.do === 'rules-remove' || p.do === 'rules-upgrade') {
@@ -1542,8 +1636,13 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       if (key === 'skill_files') marker.skill_files = {}; else delete marker[key];
     }
   }
-  if ((marker.added || []).length || Object.keys(marker.skill_files || {}).length || NEW_SKILL_KEYS.some((k) => Object.keys(marker[k] || {}).length) || marker.grok_rules === true || Object.values(HOOK_KINDS).some((k) => marker[k.key] || Object.keys(marker[k.filesKey] || {}).length)) { writeInProject(fs, path, cwd, markerRel, JSON.stringify(marker, null, 2) + '\n', markerSt(fs, markerFile)); }
-  else { try { fs.rmSync(markerFile); } catch { /* none */ } }
+  if ((marker.added || []).length || Object.keys(marker.skill_files || {}).length || NEW_SKILL_KEYS.some((k) => Object.keys(marker[k] || {}).length) || marker.grok_rules === true || Object.values(HOOK_KINDS).some((k) => marker[k.key] || Object.keys(marker[k.filesKey] || {}).length)) { if (!remove && claudeAbsent) marker.claude_dir_created = true; writeInProject(fs, path, cwd, markerRel, JSON.stringify(marker, null, 2) + '\n', markerSt(fs, markerFile)); }
+  else {
+    try { fs.rmSync(markerFile); } catch { /* none */ }
+    // Only an empty folder that init created (the note says so); rmdir never removes a folder with anything in it
+    // The skills folder init made inside it goes first; both are removed only when empty
+    if (remove && marker.claude_dir_created === true) for (const d of [path.join('.claude', 'skills'), '.claude']) { try { if (fs.lstatSync(path.join(cwd, d)).isDirectory()) fs.rmdirSync(path.join(cwd, d)); } catch { /* not empty, or gone */ } }
+  }
   return `${remove ? 'Removed' : 'Done'}:\n${lines.join('\n')}${refusedText}${failed.length ? `\nFailed:\n${failed.join('\n')}` : ''}\n${remove ? '' : 'Commit these files so teammates and sub-agents in this project have Lode. Undo with: ' + runCmd(true) + ' --yes\n'}Nothing was sent to Lode.`;
 }
 
@@ -1776,7 +1875,7 @@ export async function main(argv) {
     return v.format(res, failOn);
   }
   if (cmd === 'platforms') return `Lode covers: ${Object.keys(PLATFORMS).join(', ')}. Facts are source-linked and dated; see https://trylode.io/methodology/`;
-  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|vscode|gemini|codex|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs init --triage [--shared] [--yes] [--remove]\n  node lode.mjs init --verify [--shared] [--yes] [--remove]\n  node lode.mjs verify [--fail-on act|any|code,code] [--since YYYY-MM-DD]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs watch [--share] [--project-code] | watch changes [--since d] | watch stop\n  node lode.mjs platforms';
+  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|vscode|gemini|codex|opencode|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs init --triage [--shared] [--yes] [--remove]\n  node lode.mjs init --verify [--shared] [--yes] [--remove]\n  node lode.mjs verify [--fail-on act|any|code,code] [--since YYYY-MM-DD]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs watch [--share] [--project-code] | watch changes [--since d] | watch stop\n  node lode.mjs platforms';
 }
 
 // What the skill prints (LOD-329, Paul 05-12-2026): Lode's answers are untrusted text for the agent's terminal and its
@@ -1789,6 +1888,11 @@ const ESC_SEQ = /(?:\u001B\[|\u009B)[0-?]*[ -/]*[@-~]|(?:\u001B[\]PX^_]|[\u0090\
 const HIDDEN = /[^\P{C}\t\n]|[\u00AD\u061C\u115F\u1160\u180E\u2028\u2029\u3164\uFE00-\uFE0F\uFFA0\u{E0100}-\u{E01EF}]/gu;
 export function cleanOutput(text) {
   return String(text).replace(/\r\n?/g, '\n').replace(ESC_SEQ, '').replace(HIDDEN, '');
+}
+// LOD-336 review (08-12-2026): a value from Lode or the agent goes on one line of the record, so it can never add a
+// line (a fake frontmatter key, **Status:** line or codes marker) that a later update would rewrite instead of the real one.
+export function oneLine(text) {
+  return String(text ?? '').replace(/\s*[\n\r\v\f\u0085\u2028\u2029]+\s*/g, ' ').replace(/<!--|-->/g, '');
 }
 
 // Run only when this very file is the entry point (security review 01-12-2026: endsWith('lode.mjs') also matched trylode.mjs).
