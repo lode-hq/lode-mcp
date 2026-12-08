@@ -149,7 +149,7 @@ Or add the server alone to `~/.gemini/config/mcp_config.json` (or `.agents/mcp_c
 | `get_watch_changes` | What changed for the records a watch covers, newest first |
 | `get_more_tools` | When no Lode tool answers the need: say what kind of answer was wanted |
 
-The first six and `check_stack` only read. `triage_integration` keeps only the app, the platform and the symptom code, never error messages or code; what happened next only if the user chooses to share it. `check_stack` and `check_stack_overlap` keep the stack only if asked to share it. The three feedback tools send structured, anonymous values only, and only when the user agrees. See [privacy](https://trylode.io/privacy/).
+The first six and `check_stack` only read. `triage_integration` keeps only the app, the platform and the symptom code, never error messages or code; what happened next only if the user chooses to share it. `check_stack` and `check_stack_overlap` keep the stack only if asked to share it. The three feedback tools send structured, anonymous values only, and only when the user agrees. `write_decision_record` keeps only that it was called unless the user chooses to share more. `check_claim` keeps the app and platform as Lode ids or short cleaned names, the fact code, the verdict and which parts of a value were checked, never the value itself; an outcome only if the user chooses to share it. `watch_stack` keeps the watched record ids until the watch is stopped. `get_more_tools` keeps the capability codes asked for, and the app and platform as Lode ids or short cleaned names. See [privacy](https://trylode.io/privacy/).
 
 ## Example prompts
 
