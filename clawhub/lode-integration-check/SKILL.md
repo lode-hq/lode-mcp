@@ -326,7 +326,7 @@ reason, status, constraint and workaround codes with the days since the decision
 and platform codes it found and the framework. `triage` sends the app, the platform, the symptom code, the
 platform object code if one is given and the HTTP status if given (Lode keeps only its class), and the outcome only with `--share`. `init` sends nothing. The
 Lode Gate hook, once switched on, sends only for installs of packages on Lode's list: those package names, the
-package manager, platform codes from config file names, the mode and a random session code.
+package manager, platform codes from config file names, the mode, which agent and a random session code.
 Nothing else from the user's project, prompt or machine
 is sent, and no free text. Privacy:
 https://trylode.io/privacy/

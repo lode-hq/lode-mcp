@@ -56,7 +56,7 @@ import { pathToFileURL } from 'node:url';
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 // The skill's version (year.month.day of its last change; a test makes every change bump it), sent in the user agent
 // so Lode can count which copies agents run. Copies before 03-12-2026 all sent 0.1.
-export const SKILL_VERSION = '2026.12.8.9';
+export const SKILL_VERSION = '2026.12.10';
 const UA = process.env.LODE_UA || `lode-skill/${SKILL_VERSION} (+https://trylode.io/agents/)`;
 
 export const NAMES = { xero: 'Xero', 'quickbooks-online': 'QuickBooks Online', hubspot: 'HubSpot', shopify: 'Shopify', stripe: 'Stripe', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', n8n: 'n8n', lovable: 'Lovable', replit: 'Replit', linear: 'Linear', github: 'GitHub', langchain: 'LangChain', cursor: 'Grok Build', cloudflare: 'Cloudflare' };
@@ -81,6 +81,8 @@ export const PLATFORMS = {
 
 const norm = (s = '') => String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
 const slugish = (s = '') => norm(s).replace(/ /g, '-');
+// A Lode record id, app--platform (as WATCH_ID): the only server id used in a file name or a lookup (LOD-336 review).
+const RECORD_ID = /^[a-z0-9][a-z0-9-]{0,80}--[a-z0-9][a-z0-9-]{0,40}$/;
 
 export function platformSlug(input) {
   const n = norm(input);
@@ -241,6 +243,7 @@ function idFor(app, index) {
   if (String(app).toLowerCase() === 'none') return 'none';
   const hits = matchApp(app, (index.integrations || []).map((i) => ({ ...i, name: i.app })));
   if (hits.length !== 1) throw new Error(hits.length ? `"${app}" matches more than one app: ${hits.map((h) => h.app).join('; ')}` : `Lode has no record of "${app}" on ${index.name}`);
+  if (!RECORD_ID.test(hits[0].id)) throw new Error(`Lode returned an id for "${app}" that is not a Lode record id`);
   return hits[0].id;
 }
 
@@ -387,7 +390,10 @@ export function readLocal(path = localPath()) {
   if (!f || typeof f !== 'object' || !Array.isArray(f.integrations)) throw new Error(`${LOCAL_FILE} is not in the expected format; fix or remove it`);
   return f;
 }
-const writeLocal = (f, path = localPath()) => writeFileSync(path, JSON.stringify(f, null, 2) + '\n');
+// LOD-336: every string goes through cleanOutput before it is saved, so hidden characters in a server value (tag
+// characters, bidi marks, escape sequences) never reach an agent that reads the file later.
+export const cleanDeep = (v) => (typeof v === 'string' ? cleanOutput(v) : Array.isArray(v) ? v.map(cleanDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [cleanOutput(k), cleanDeep(x)])) : v);
+const writeLocal = (f, path = localPath()) => writeFileSync(path, JSON.stringify(cleanDeep(f), null, 2) + '\n');
 const freshFile = () => ({ version: 1, project: newProject(), share: false, integrations: [] });
 const DAY = 86400000;
 export const daysBetween = (from, to = new Date()) => { const a = Date.parse(from); return Number.isFinite(a) ? Math.max(0, Math.floor((new Date(to).getTime() - a) / DAY)) : undefined; };
@@ -530,13 +536,13 @@ export function parseAdr(text) {
   return meta.lode_adr ? { meta, body: text.slice(m[0].length) } : null;
 }
 const ADR_KEYS = ['lode_adr', 'project', 'platform', 'considered', 'chosen', 'reason', 'status', 'constraints', 'workarounds', 'decided', 'updated', 'rechecked', 'switched_to'];
-export const adrFrontmatter = (meta) => `---\n${ADR_KEYS.filter((k) => meta[k] !== undefined).map((k) => `${k}: ${JSON.stringify(meta[k])}`).join('\n')}\n---\n`;
+export const adrFrontmatter = (meta) => `---\n${ADR_KEYS.filter((k) => meta[k] !== undefined).map((k) => `${k}: ${JSON.stringify(cleanDeep(meta[k]))}`).join('\n')}\n---\n`;
 const label = (c) => c.replace(/-/g, ' ');
 export function adrCodesBlock(meta) {
   const c = meta.constraints || [], w = meta.workarounds || [];
-  return ['<!-- lode:codes -->', `Constraints hit: ${c.length ? c.map(label).join(', ') : 'none recorded'}`, '', `Workarounds built: ${w.length ? w.map(label).join(', ') : 'none recorded'}`, '<!-- /lode:codes -->'].join('\n');
+  return ['<!-- lode:codes -->', `Constraints hit: ${c.length ? c.map((x) => oneLine(label(x))).join(', ') : 'none recorded'}`, '', `Workarounds built: ${w.length ? w.map((x) => oneLine(label(x))).join(', ') : 'none recorded'}`, '<!-- /lode:codes -->'].join('\n');
 }
-const statusLine = (meta) => `**Status:** ${meta.status} (${dmy(meta.updated || meta.decided)})${meta.switched_to ? `, switched to ${meta.switched_to}` : ''}`;
+const statusLine = (meta) => oneLine(`**Status:** ${meta.status} (${dmy(meta.updated || meta.decided)})${meta.switched_to ? `, switched to ${meta.switched_to}` : ''}`);
 
 // The facts for one option, each line with its Lode page and last-verified date. Built only from the
 // public record; anything the record doesn't hold is "not documented", never "not supported".
@@ -563,14 +569,14 @@ export function adrFacts(opt, ecoName) {
 export function adrMarkdown(meta, options, ecoName, n) {
   const chosen = options.find((o) => o.chosen);
   const title = `# ${String(n).padStart(3, '0')}. ${chosen?.rec?.app?.name || chosen?.name || meta.chosen} for ${ecoName}`;
-  return [
-    adrFrontmatter(meta) + title, '', statusLine(meta), '',
-    '## Context', `Integration needed on ${ecoName}. Options considered: ${options.map((o) => o.rec?.app?.name || o.name).join(', ')}.`, '',
-    '## Decision', `Chose ${chosen?.rec?.app?.name || chosen?.name || meta.chosen}${meta.reason ? `. Main reason: ${label(meta.reason)}` : ''}.`, '',
+  return cleanOutput([
+    adrFrontmatter(meta) + oneLine(title), '', statusLine(meta), '',
+    '## Context', oneLine(`Integration needed on ${ecoName}. Options considered: ${options.map((o) => o.rec?.app?.name || o.name).join(', ')}.`), '',
+    '## Decision', oneLine(`Chose ${chosen?.rec?.app?.name || chosen?.name || meta.chosen}${meta.reason ? `. Main reason: ${label(meta.reason)}` : ''}.`), '',
     '## Constraints and workarounds', adrCodesBlock(meta), '',
-    `## Facts from Lode on ${dmy(meta.decided)}`, ...options.flatMap((o) => [...adrFacts(o, ecoName), '']),
+    `## Facts from Lode on ${dmy(meta.decided)}`, ...options.flatMap((o) => [...adrFacts(o, ecoName).map(oneLine), '']),
     'Facts are from Lode\'s public records (trylode.io), each with its Lode page and last-verified date. Anything not listed is not documented by Lode, which does not mean it is unsupported. Re-check with: node lode.mjs recheck', '',
-  ].join('\n');
+  ].join('\n')); // LOD-336: the whole record is generated, so all of it is cleaned
 }
 
 // Update the frontmatter, the status line and the codes block; the rest of the file is left as written
@@ -579,9 +585,12 @@ export function applyAdrUpdate(text, changes) {
   if (!p) throw new Error('not a Lode decision record (no lode_adr frontmatter)');
   const meta = { ...p.meta, ...changes };
   for (const k of ['constraints', 'workarounds']) if (changes[k]) meta[k] = [...new Set([...(p.meta[k] || []), ...changes[k]])];
-  let body = p.body.replace(/^\*\*Status:\*\*.*$/m, statusLine(meta));
-  body = /<!-- lode:codes -->[\s\S]*?<!-- \/lode:codes -->/.test(body) ? body.replace(/<!-- lode:codes -->[\s\S]*?<!-- \/lode:codes -->/, adrCodesBlock(meta)) : `${body.trimEnd()}\n\n## Constraints and workarounds\n${adrCodesBlock(meta)}\n`;
-  return { meta, text: adrFrontmatter(meta) + body };
+  // LOD-336: the parts written here are cleaned; the rest of the file is the user's and stays as written. Replacements
+  // are functions, so a "$" in a value is never read as a replacement pattern.
+  const status = cleanOutput(statusLine(meta)), codes = cleanOutput(adrCodesBlock(meta));
+  let body = p.body.replace(/^\*\*Status:\*\*.*$/m, () => status);
+  body = /<!-- lode:codes -->[\s\S]*?<!-- \/lode:codes -->/.test(body) ? body.replace(/<!-- lode:codes -->[\s\S]*?<!-- \/lode:codes -->/, () => codes) : `${body.trimEnd()}\n\n## Constraints and workarounds\n${codes}\n`;
+  return { meta, text: cleanOutput(adrFrontmatter(meta)) + body };
 }
 
 // What --share sends for a decision: codes and ids only
@@ -638,6 +647,7 @@ async function adr(platform, opts) {
   const resolve = (a) => {
     const hits = matchApp(a, entries);
     if (hits.length > 1) throw new Error(`"${a}" matches more than one app on ${index.name}: ${hits.map((h) => h.app).join('; ')}. Use the exact name`);
+    if (hits.length && !RECORD_ID.test(hits[0].id)) throw new Error(`Lode returned an id for "${a}" that is not a Lode record id`);
     return hits.length ? { key: hits[0].id, name: hits[0].app, id: hits[0].id } : { key: slugish(a).slice(0, 60), name: a.slice(0, 60) };
   };
   let options;
@@ -660,7 +670,10 @@ async function adr(platform, opts) {
   const n = nextAdrNumber();
   if (viaLink(join(adrDir(), 'x.md'))) return `${ADR_DIR} is a link or sits under one, so the Lode skill won't write a decision record there. Nothing was written.`;
   mkdirSync(adrDir(), { recursive: true });
-  const file = join(ADR_DIR, `${String(n).padStart(3, '0')}-${eco}-${String(chosenKey).split('--')[0]}.md`);
+  const file = join(ADR_DIR, `${String(n).padStart(3, '0')}-${eco}-${String(chosenKey).split('--')[0].replace(/[^a-z0-9-]/g, '')}.md`);
+  // LOD-336 review: the file is always directly inside the decision-record folder.
+  const rel = relativePath(adrDir(), resolvePath(process.cwd(), file));
+  if (!rel || rel.startsWith('..') || isAbsolutePath(rel) || /[\\/]/.test(rel)) return 'Not written: the decision record\'s file name would leave the decision-record folder.';
   writeFileSync(join(process.cwd(), file), adrMarkdown(meta, options, index.name, n));
   let text = `Wrote ${file} (status ${meta.status}). It holds Lode's facts for each option, with links and last-verified dates.${chosenOpt.rec ? ` Saved the choice to ${LOCAL_FILE} too, so recheck and drop keep the record current.` : ''}\nWhen it ships or hits a limit: node lode.mjs adr --update ${file} --status shipped [--constraint ${CONSTRAINTS[0]}] [--workaround ${WORKAROUNDS[0]}]`;
   text += opts.share === true ? `\n${await shareDecision(meta)}` : `\nNot sent to Lode. Only if the user agrees to share the decision's codes anonymously, run: node lode.mjs adr --update ${file} --share`;
@@ -1001,7 +1014,7 @@ const VERIFY_FILES_LIST = ['SKILL.md', 'PERMISSIONS.md', 'scripts/lode.mjs', 'sc
 const HOOK_KINDS = {
   gate: { key: 'gate', filesKey: 'gate_files', event: 'PreToolUse', flag: '--gate', name: 'Lode Gate', Name: 'Lode Gate', entryLabel: 'the Lode Gate hook entry', filesLabel: 'the Gate files', modes: true, does: '(it adds facts; it never blocks)',
     entry: (mode) => GATE_HOOK(mode), is: gateIsHook, files: GATE_FILES_LIST,
-    what: "Gate sends Lode a request only when the agent installs a package on Lode's list: those package names, the package manager, platform codes from config file names, the mode and a random session code. Never the command, versions, paths or file contents. See PERMISSIONS.md." },
+    what: "Gate sends Lode a request only when the agent installs a package on Lode's list: those package names, the package manager, platform codes from config file names, the mode, which agent and a random session code. Never the command, versions, paths or file contents. See PERMISSIONS.md." },
   triage: { key: 'triage', filesKey: 'triage_files', event: 'PostToolUseFailure', flag: '--triage', name: 'the Lode failure hook', Name: 'The Lode failure hook', entryLabel: 'the Lode failure hook entry', filesLabel: 'the failure hook files', modes: false, does: '(when a command fails with an integration error it recognises, it adds facts; it never blocks)',
     entry: () => TRIAGE_HOOK(), is: (h) => JSON.stringify(h) === JSON.stringify(TRIAGE_HOOK()), files: TRIAGE_FILES_LIST,
     what: "The failure hook reads a failed command's output on this machine and sends Lode a request only when it recognises an integration failure: the one app and platform named and a failure code, at most once per failure in a session. Never the output text, the command, paths, versions or file contents. See PERMISSIONS.md." },
@@ -1875,6 +1888,11 @@ const ESC_SEQ = /(?:\u001B\[|\u009B)[0-?]*[ -/]*[@-~]|(?:\u001B[\]PX^_]|[\u0090\
 const HIDDEN = /[^\P{C}\t\n]|[\u00AD\u061C\u115F\u1160\u180E\u2028\u2029\u3164\uFE00-\uFE0F\uFFA0\u{E0100}-\u{E01EF}]/gu;
 export function cleanOutput(text) {
   return String(text).replace(/\r\n?/g, '\n').replace(ESC_SEQ, '').replace(HIDDEN, '');
+}
+// LOD-336 review (08-12-2026): a value from Lode or the agent goes on one line of the record, so it can never add a
+// line (a fake frontmatter key, **Status:** line or codes marker) that a later update would rewrite instead of the real one.
+export function oneLine(text) {
+  return String(text ?? '').replace(/\s*[\n\r\v\f\u0085\u2028\u2029]+\s*/g, ' ').replace(/<!--|-->/g, '');
 }
 
 // Run only when this very file is the entry point (security review 01-12-2026: endsWith('lode.mjs') also matched trylode.mjs).

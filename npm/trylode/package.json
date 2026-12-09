@@ -1,6 +1,6 @@
 {
   "name": "trylode",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "One command puts Lode in your project: the MCP server, the rules line and the skill, so your coding agent checks integration facts before it adds a third-party service.",
   "type": "module",
   "bin": { "trylode": "bin/cli.mjs" },

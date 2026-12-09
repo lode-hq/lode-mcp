@@ -5,9 +5,10 @@ Lode is an independent database of source-linked facts about apps that integrate
 This plugin adds Lode's hosted MCP server (`https://trylode.io/mcp`, no sign-in or key) and the Lode Integration Check skill, so Claude checks Lode before it adds, recommends or installs a third-party service.
 
 ```bash
-claude plugin marketplace add lode-hq/lode-mcp
-claude plugin install lode@lode
+claude plugin install lode --marketplace lode-hq/lode-mcp
 ```
+
+Needs Claude Code 2.1.292 or later. On an older version: `claude plugin marketplace add lode-hq/lode-mcp`, then `claude plugin install lode@lode`.
 
 Claude Code connects to Lode's server when a session starts, to list its tools. Lode receives a search only when Claude makes one, and the read tools send only the search itself; the feedback tools and the skill's `--share` options are used only when you agree. See `skills/lode-integration-check/PERMISSIONS.md` and https://trylode.io/privacy/.
 
