@@ -56,7 +56,7 @@ import { pathToFileURL } from 'node:url';
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 // The skill's version (year.month.day of its last change; a test makes every change bump it), sent in the user agent
 // so Lode can count which copies agents run. Copies before 03-12-2026 all sent 0.1.
-export const SKILL_VERSION = '2026.12.9';
+export const SKILL_VERSION = '2026.12.10';
 const UA = process.env.LODE_UA || `lode-skill/${SKILL_VERSION} (+https://trylode.io/agents/)`;
 
 export const NAMES = { xero: 'Xero', 'quickbooks-online': 'QuickBooks Online', hubspot: 'HubSpot', shopify: 'Shopify', stripe: 'Stripe', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', n8n: 'n8n', lovable: 'Lovable', replit: 'Replit', linear: 'Linear', github: 'GitHub', langchain: 'LangChain', cursor: 'Grok Build', cloudflare: 'Cloudflare' };
@@ -1014,7 +1014,7 @@ const VERIFY_FILES_LIST = ['SKILL.md', 'PERMISSIONS.md', 'scripts/lode.mjs', 'sc
 const HOOK_KINDS = {
   gate: { key: 'gate', filesKey: 'gate_files', event: 'PreToolUse', flag: '--gate', name: 'Lode Gate', Name: 'Lode Gate', entryLabel: 'the Lode Gate hook entry', filesLabel: 'the Gate files', modes: true, does: '(it adds facts; it never blocks)',
     entry: (mode) => GATE_HOOK(mode), is: gateIsHook, files: GATE_FILES_LIST,
-    what: "Gate sends Lode a request only when the agent installs a package on Lode's list: those package names, the package manager, platform codes from config file names, the mode and a random session code. Never the command, versions, paths or file contents. See PERMISSIONS.md." },
+    what: "Gate sends Lode a request only when the agent installs a package on Lode's list: those package names, the package manager, platform codes from config file names, the mode, which agent and a random session code. Never the command, versions, paths or file contents. See PERMISSIONS.md." },
   triage: { key: 'triage', filesKey: 'triage_files', event: 'PostToolUseFailure', flag: '--triage', name: 'the Lode failure hook', Name: 'The Lode failure hook', entryLabel: 'the Lode failure hook entry', filesLabel: 'the failure hook files', modes: false, does: '(when a command fails with an integration error it recognises, it adds facts; it never blocks)',
     entry: () => TRIAGE_HOOK(), is: (h) => JSON.stringify(h) === JSON.stringify(TRIAGE_HOOK()), files: TRIAGE_FILES_LIST,
     what: "The failure hook reads a failed command's output on this machine and sends Lode a request only when it recognises an integration failure: the one app and platform named and a failure code, at most once per failure in a session. Never the output text, the command, paths, versions or file contents. See PERMISSIONS.md." },

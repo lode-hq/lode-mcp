@@ -4,7 +4,7 @@
 // Switched on only by a person's choice: `node lode.mjs init --gate --yes`, `npx trylode setup --gate --yes`, or installing
 // the `lode-gate` plugin in Claude Code or Codex (LOD-262); each has its own remove. See PERMISSIONS.md.
 //
-// What it sends, only when an install names a package on Lode's list: those package names, the package manager,
+// What it sends, only when an install names a package on Lode's list: those package names, the package manager, which agent (Claude Code or Codex),
 // Lode platform codes found from config file NAMES in the project (never their contents), the mode and a random
 // code for this Claude Code session. Never the command, versions, paths, file contents or the session id.
 // Installs of other packages send nothing. Any failure (offline, slow, bad answer) passes silently: Gate can't
@@ -147,7 +147,10 @@ function sessionCode(sessionId) {
   } catch { return undefined; }
 }
 
-export async function run(input, { fetchImpl = globalThis.fetch, env = process.env, mode = 'warn' } = {}) {
+// Which agent runs the hook (LOD-370): each hook file says so with --agent; Claude Code's never did, so that is the default.
+const AGENTS = ['claude-code', 'codex'];
+
+export async function run(input, { fetchImpl = globalThis.fetch, env = process.env, mode = 'warn', agent = 'claude-code' } = {}) {
   if (!input || !['Bash', 'PowerShell'].includes(input.tool_name)) return null;
   // Codex (LOD-262): a recorded review (review_only) runs nothing, so there is no install to check.
   if (input.review_only === true) return null;
@@ -167,6 +170,7 @@ export async function run(input, { fetchImpl = globalThis.fetch, env = process.e
     platforms,
     manager: matched[0].manager,
     mode,
+    agent: AGENTS.includes(agent) ? agent : 'claude-code',
     session: sessionCode(input.session_id),
   };
   const noLog = env.LODE_GATE_LOG === '0';
@@ -208,10 +212,11 @@ async function readStdin(max = 1024 * 1024) {
 const realArg = (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })();
 if (process.argv[1] && (fileURLToPath(import.meta.url) === path.resolve(process.argv[1]) || fileURLToPath(import.meta.url) === realArg)) {
   const mode = process.argv.includes('--mode') && process.argv[process.argv.indexOf('--mode') + 1] === 'ask' ? 'ask' : 'warn';
+  const agent = process.argv.includes('--agent') && process.argv[process.argv.indexOf('--agent') + 1] === 'codex' ? 'codex' : 'claude-code';
   (async () => {
     try {
       const raw = await readStdin();
-      const out = raw ? await run(JSON.parse(raw), { mode }) : null;
+      const out = raw ? await run(JSON.parse(raw), { mode, agent }) : null;
       if (out) process.stdout.write(JSON.stringify(out));
     } catch { /* fail open: print nothing */ }
     process.exit(0);
