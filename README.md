@@ -95,6 +95,12 @@ Or add it to a project's `.mcp.json`:
 }
 ```
 
+**goose:** in goose Desktop, choose Extensions > Add custom extension, pick Streamable HTTP and enter `https://trylode.io/mcp?src=goose`. In the CLI, run `goose configure` > Add Extension > Remote Extension (Streamable HTTP) with the same address, or for one session:
+
+```bash
+goose session --with-streamable-http-extension "https://trylode.io/mcp?src=goose"
+```
+
 **Codex:** add to `~/.codex/config.toml`:
 
 ```toml
@@ -171,8 +177,6 @@ The first six and `check_stack` only read. `triage_integration` keeps only the a
 - Lode publishes a measured monthly error rate at [trylode.io/accuracy](https://trylode.io/accuracy/).
 
 ## Agent skill: Lode Integration Check
-
-[![skills.sh](https://www.skills.sh/b/lode-hq/lode-mcp)](https://www.skills.sh/lode-hq/lode-mcp)
 
 A skill for Claude Code and other agents that support skills. It checks Lode before an agent recommends, compares or installs an integration, flags overlapping apps, and can recheck later whether a chosen integration's facts changed.
 
