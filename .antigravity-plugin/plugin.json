@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "lode",
   "displayName": "Lode",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Source-linked facts about app integrations on GitHub, Stripe, Supabase, Vercel, n8n, Shopify and more. Check whether an integration works, what it needs and what it costs before your agent adds it.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

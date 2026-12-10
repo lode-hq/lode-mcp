@@ -53,3 +53,19 @@ test('LOD-354: nothing under agents/ loads as an Antigravity subagent (paste-in 
   const sub = fs.readdirSync('agents').filter((d) => fs.existsSync(path.join('agents', d, 'agent.md')));
   assert.deepEqual(sub, []);
 });
+
+// LOD-354 (Paul, 09-12-2026): rules/AGENTS.md is loaded as an always-on rule whenever the plugin is enabled
+// (https://antigravity.google/docs/build-plugins.md, read 09-12-2026). It carries the approved rules line (RULE in the
+// skill, word for word) and nothing else: no frontmatter, and no docs/adr decision line (dropped for third-party projects).
+test('LOD-354: rules/AGENTS.md is the approved rules line word for word, with no frontmatter and no decision line', async () => {
+  const { RULE } = await import(path.resolve('skills/lode-integration-check/scripts/lode.mjs'));
+  const text = fs.readFileSync('rules/AGENTS.md', 'utf8');
+  assert.equal(text, `${RULE}\n`);
+  assert.ok(!text.startsWith('---'), 'no frontmatter');
+  assert.doesNotMatch(text, /docs\/adr/);
+  assert.match(text, /^Before you add, recommend or install a third-party integration or SDK, or decide to build that capability yourself/);
+});
+
+test('LOD-354: the manifest version is 0.1.1 (rules/AGENTS.md added)', () => {
+  assert.equal(read('.antigravity-plugin/plugin.json').version, '0.1.1');
+});
