@@ -1,0 +1,6 @@
+# Words that must never appear in a file sent to the public repo (case-insensitive, one per line).
+# Mark private writing with one of these, and it cannot be published by accident.
+LODE-PRIVATE
+competitor analysis
+battlecard
+INTERNAL ONLY

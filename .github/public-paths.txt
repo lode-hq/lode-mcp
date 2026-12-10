@@ -1,0 +1,34 @@
+# Paths allowed in the public lode-hq/lode-mcp repository.
+# One top-level file or folder per line. Anything not listed here is never
+# copied to the public repo, and the guard check fails if it appears there.
+# Adding a line here is the only way to make something new public: review that change.
+.agents
+.antigravity-plugin
+.claude-plugin
+.cursor-plugin
+.github
+.gitignore
+.mcp.json
+CLAUDE.md
+GEMINI.md
+LICENSE
+README.md
+agents
+assets
+claude
+clawhub
+context7.json
+docker
+gemini-extension.json
+glama.json
+grok
+llms-install.md
+mcp.json
+mcp_config.json
+npm
+plugin.json
+rules
+skills
+snippets
+spec
+tests

@@ -1,0 +1,54 @@
+# Fails when a push or pull request to this public repository adds anything outside
+# .github/public-paths.txt, a file containing a term from .github/deny-terms.txt or from
+# the PRIVATE_DENY_TERMS secret (for names that must not appear in a public file), or a secret.
+# This is the alarm, not the lock: a pushed branch is already public, so the lock is
+# publishing through the private source repo's allowlist copy. Make this check required
+# on main (Settings > Rules) so nothing outside the allowlist can be merged or released.
+name: Public guard
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Only allowlisted top-level paths
+        run: |
+          allowed=$(grep -v '^\s*#' .github/public-paths.txt | sed '/^\s*$/d')
+          bad=$(git ls-files | cut -d/ -f1 | sort -u | grep -vxF -f <(printf '%s\n' "$allowed") || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Not on the public allowlist (.github/public-paths.txt):"
+            printf '%s\n' "$bad"
+            exit 1
+          fi
+      - name: No deny-listed terms in tracked files
+        run: |
+          terms=$(grep -v '^\s*#' .github/deny-terms.txt | sed '/^\s*$/d')
+          hits=$(git ls-files -z | grep -zv '^\.github/deny-terms.txt$' | xargs -0 grep -liF -f <(printf '%s\n' "$terms") 2>/dev/null || true)
+          if [ -n "$hits" ]; then
+            echo "::error::Files contain a deny-listed term (.github/deny-terms.txt):"
+            printf '%s\n' "$hits"
+            exit 1
+          fi
+      - name: No private terms (kept in the PRIVATE_DENY_TERMS secret, not in this public repo)
+        env:
+          TERMS: ${{ secrets.PRIVATE_DENY_TERMS }}
+        run: |
+          terms=$(printf '%s\n' "$TERMS" | sed '/^\s*$/d')
+          if [ -z "$terms" ]; then echo "PRIVATE_DENY_TERMS is not set; skipping."; exit 0; fi
+          hits=$(git ls-files -z | xargs -0 grep -liF -f <(printf '%s\n' "$terms") 2>/dev/null || true)
+          if [ -n "$hits" ]; then
+            echo "::error::Files contain a private term (terms are not printed):"
+            printf '%s\n' "$hits"
+            exit 1
+          fi
+      - name: No secrets
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2 detect --source /repo --redact
