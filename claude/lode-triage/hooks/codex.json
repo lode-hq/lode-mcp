@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/scripts/failure-hook.mjs\" --agent codex",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}
