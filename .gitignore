@@ -1,0 +1,6 @@
+# Private work stays untracked here, so it is never pushed to this public repo. See CLAUDE.md.
+research_notes/
+reports/
+private/
+drafts/
+*.private.md
