@@ -1,0 +1,20 @@
+{
+  "name": "lode-triage",
+  "version": "0.1.5",
+  "description": "Opt-in hook: when a shell command fails with an integration error it recognises, adds Lode's facts about that failure to the agent's context. Never blocks. Sends only the app, platform and a failure code.",
+  "author": {
+    "name": "Lode",
+    "email": "support@trylode.io",
+    "url": "https://trylode.io"
+  },
+  "homepage": "https://trylode.io/agents/",
+  "repository": "https://github.com/lode-hq/lode-mcp",
+  "license": "MIT",
+  "hooks": "./hooks/codex.json",
+  "interface": {
+    "displayName": "Lode failure hook",
+    "developerName": "Lode",
+    "websiteURL": "https://trylode.io/agents/",
+    "privacyPolicyURL": "https://trylode.io/privacy/"
+  }
+}
