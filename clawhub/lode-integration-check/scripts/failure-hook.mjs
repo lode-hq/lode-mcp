@@ -84,7 +84,7 @@ export function loadSignals() {
 
 // ---- Step 2: the hook (PostToolUseFailure). Sends only app, platform, symptom code and status number, never the
 // output text, the command, paths, versions or the session id. Asks once per app, platform and symptom in a session.
-const VERSION = '2026.12.11'; // the skill's version: kept equal to SKILL_VERSION in lode.mjs by a test
+const VERSION = '2026.12.11.2'; // the skill's version: kept equal to SKILL_VERSION in lode.mjs by a test
 // The hook ships inside the skill, so it identifies as the skill: the server already counts `lode-skill` and leaves
 // `lode-skill-test` (Lode's own tests) out of every figure. Only Lode's tests may point it at this machine.
 const BASE = (() => { const u = process.env.LODE_GATE_URL || ''; return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(u) ? u : 'https://trylode.io'; })();
