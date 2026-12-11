@@ -56,7 +56,7 @@ import { pathToFileURL } from 'node:url';
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 // The skill's version (year.month.day of its last change; a test makes every change bump it), sent in the user agent
 // so Lode can count which copies agents run. Copies before 03-12-2026 all sent 0.1.
-export const SKILL_VERSION = '2026.12.11.2';
+export const SKILL_VERSION = '2026.12.11.3';
 const UA = process.env.LODE_UA || `lode-skill/${SKILL_VERSION} (+https://trylode.io/agents/)`;
 
 export const NAMES = { xero: 'Xero', 'quickbooks-online': 'QuickBooks Online', hubspot: 'HubSpot', shopify: 'Shopify', stripe: 'Stripe', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', n8n: 'n8n', lovable: 'Lovable', replit: 'Replit', linear: 'Linear', github: 'GitHub', langchain: 'LangChain', cursor: 'Grok Build', cloudflare: 'Cloudflare' };
@@ -917,10 +917,11 @@ async function triageCmd(app, platform, opts) {
 // lode init --gate (LOD-231): switch on Lode Gate, an opt-in Claude Code hook that adds Lode's facts to the agent's
 // context just before it installs a package on Lode's list. Same rules as init: only inside a project, never through
 // links, shows the change first, writes only with --yes, changes no other setting, --remove undoes only what it added.
-// Writes one PreToolUse entry in .claude/settings.json and copies gate.mjs and gate-packages.json with the skill.
+// Writes one PreToolUse entry in .claude/settings.json and copies gate.mjs, gate-packages.json and gate-installs.json
+// (LOD-262 step 2) with the skill.
 // Exec form (no shell), so the path is one argument on every platform (security review 30-11-2026).
 export const GATE_HOOK = (mode) => ({ matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: 'node', args: ['${CLAUDE_PROJECT_DIR}/.claude/skills/lode-integration-check/scripts/gate.mjs', ...(mode === 'ask' ? ['--mode', 'ask'] : [])], timeout: 3 }] });
-const GATE_FILES_LIST = ['SKILL.md', 'PERMISSIONS.md', 'scripts/lode.mjs', 'scripts/gate.mjs', 'scripts/gate-packages.json'];
+const GATE_FILES_LIST = ['SKILL.md', 'PERMISSIONS.md', 'scripts/lode.mjs', 'scripts/gate.mjs', 'scripts/gate-packages.json', 'scripts/gate-installs.json'];
 // Security review 02-12-2026 (LOD-262): every project file gateInit reads is untrusted, so it is read the way init reads
 // (readSafe): a regular file with one name, at most 1 MB, opened without following a link or blocking (a FIFO or a
 // link to /dev/zero used to hang remove), checked again once open. { text } | { text: null } when absent | { bad }.
