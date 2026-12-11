@@ -27,9 +27,9 @@
 
 - `.claude/settings.local.json`: one `PreToolUse` hook entry that runs `.claude/skills/lode-integration-check/scripts/gate.mjs` before shell commands. This file is yours only, so nobody who clones the project gets Gate without choosing it. Setup never writes the shared `.claude/settings.json`.
 - `.claude/.gitignore` (only inside a git repository): two lines at the end, a comment and `settings.local.json`, so git never picks up the hook. `remove` takes out exactly those two lines, never a line you wrote.
-- `.claude/skills/lode-integration-check/scripts/gate.mjs` and `gate-packages.json`: the hook and Lode's list of package names it looks for.
+- `.claude/skills/lode-integration-check/scripts/gate.mjs`, `gate-packages.json` and `gate-installs.json`: the hook, Lode's list of package names it looks for, and Lode's list of Vercel Marketplace and Stripe Projects slugs with the Lode record id each maps to (for `vercel integration add` and `stripe projects add`, only that id, with `vercel` or `stripe` as the package manager, is sent, never the slug).
 
-If a `gate.mjs` or `gate-packages.json` that differs from this package's copy is already in the project, setup refuses (exit 2) rather than point the hook at it.
+If a `gate.mjs`, `gate-packages.json` or `gate-installs.json` that differs from this package's copy is already in the project, setup refuses (exit 2) rather than point the hook at it.
 
 ### Only with `--triage` (the failure hook, Claude Code only, off unless you add it)
 
