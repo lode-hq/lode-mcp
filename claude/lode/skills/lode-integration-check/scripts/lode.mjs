@@ -25,7 +25,7 @@
 //                                             why an integration fails: Lode's sourced facts for that kind of failure
 //   node lode.mjs watch [--share] [--project-code]   ask Lode to watch the kept integrations in lode-integrations.json (only with --share)
 //   node lode.mjs watch changes [--since d]   what changed in Lode for the watched integrations; watch stop deletes the watch
-//   node lode.mjs init [--client claude|cursor|vscode|gemini|codex|opencode|antigravity|all] [--yes] [--remove]
+//   node lode.mjs init [--client claude|cursor|vscode|gemini|codex|opencode|antigravity|roo|kilo|all] [--yes] [--remove]
 //                                             add Lode to this project so every teammate and sub-agent has it (shows the files first)
 //
 // What Lode receives: the app, platform and options in each request (for find and request: the needs,
@@ -56,7 +56,7 @@ import { pathToFileURL } from 'node:url';
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 // The skill's version (year.month.day of its last change; a test makes every change bump it), sent in the user agent
 // so Lode can count which copies agents run. Copies before 03-12-2026 all sent 0.1.
-export const SKILL_VERSION = '2026.12.11';
+export const SKILL_VERSION = '2026.12.11.2';
 const UA = process.env.LODE_UA || `lode-skill/${SKILL_VERSION} (+https://trylode.io/agents/)`;
 
 export const NAMES = { xero: 'Xero', 'quickbooks-online': 'QuickBooks Online', hubspot: 'HubSpot', shopify: 'Shopify', stripe: 'Stripe', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', n8n: 'n8n', lovable: 'Lovable', replit: 'Replit', linear: 'Linear', github: 'GitHub', langchain: 'LangChain', cursor: 'Grok Build', cloudflare: 'Cloudflare' };
@@ -1214,7 +1214,7 @@ export const KNOWN_TOMLS = [SETUP_URL, LODE_URL].map(codexBlock);
 export const OPENCODE_URL = 'https://trylode.io/mcp?src=opencode';
 export const opencodeEntry = (u = OPENCODE_URL) => ({ type: 'remote', url: u });
 export const opencodeSnippet = () => JSON.stringify({ mcp: { servers: { lode: opencodeEntry() } } });
-export const INIT_CLIENTS = ['claude', 'cursor', 'vscode', 'gemini', 'codex', 'opencode', 'antigravity', 'all'];
+export const INIT_CLIENTS = ['claude', 'cursor', 'vscode', 'gemini', 'codex', 'opencode', 'antigravity', 'roo', 'kilo', 'all'];
 // LOD-354 follow-up (Antigravity docs read 09-12-2026): Antigravity reads a workspace's .agents/mcp_config.json
 // (mcpServers; a remote server is {"serverUrl": ...}), AGENTS.md at the root and skills in .agents/skills/.
 async function initCmd({ client = 'all', yes = false, remove = false, gate = false, triage = false, verify = false, gateMode = 'warn', gateShared = false, rules = true, agentsMd = true, src = null } = {}) {
@@ -1278,7 +1278,7 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   // (mcpServers) and its older Local harness .vscode/mcp.json (servers); Gemini CLI reads .gemini/settings.json
   // (mcpServers, httpUrl for streamable HTTP); Codex reads .codex/config.toml in a trusted project (handled below).
   const on = (...c) => client === 'all' || c.includes(client);
-  const targets = [];
+  const targets = [], plan = [], refused = [];
   if (on('claude', 'vscode')) targets.push({ file: '.mcp.json', key: 'mcpServers', entry: { type: 'http', url: serverUrl }, alts: [LODE_URL, SETUP_URL].map((u) => ({ type: 'http', url: u })) });
   if (on('cursor')) targets.push({ file: path.join('.cursor', 'mcp.json'), key: 'mcpServers', entry: { url: serverUrl }, alts: [LODE_URL, SETUP_URL].map((u) => ({ url: u })) });
   if (on('vscode')) targets.push({ file: path.join('.vscode', 'mcp.json'), key: 'servers', entry: { type: 'http', url: serverUrl }, alts: [LODE_URL, SETUP_URL].map((u) => ({ type: 'http', url: u })) });
@@ -1286,6 +1286,26 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
   // LOD-354: Antigravity, the same guards as the other JSON files; remove may also take away the .agents folder, only when
   // the note says this file was created by init in a run that also created .agents, and the folder is then empty
   if (on('antigravity')) targets.push({ file: path.join('.agents', 'mcp_config.json'), key: 'mcpServers', entry: { serverUrl }, alts: [LODE_URL, SETUP_URL].map((u) => ({ serverUrl: u })), dir: '.agents' });
+  // LOD-399 (Roo Code docs read 11-12-2026, docs.roocode.com/features/mcp/using-mcp-in-roo): a project's servers are in
+  // .roo/mcp.json under mcpServers; a remote server is {"type": "streamable-http", "url": ...}. Roo reads AGENTS.md.
+  if (on('roo')) targets.push({ file: path.join('.roo', 'mcp.json'), key: 'mcpServers', entry: { type: 'streamable-http', url: serverUrl }, alts: [LODE_URL, SETUP_URL].map((u) => ({ type: 'streamable-http', url: u })), dir: '.roo' });
+  // LOD-399 (Kilo Code docs read 11-12-2026, kilo.ai/docs/automate/mcp/using-in-kilo-code): servers sit under the top-level
+  // "mcp" key of the project's Kilo config, a remote one as {"type": "remote", "url": ...}. The docs say to edit ./kilo.json
+  // or ./kilo.jsonc if the project has one, else ./.kilo/kilo.json. Init edits a root kilo.json, else creates or edits
+  // .kilo/kilo.json; a .jsonc config (which may have comments) is never rewritten: the user gets the entry to add by hand.
+  // Kilo reads AGENTS.md. remove looks in both .json files and takes out only an entry at one of Lode's addresses.
+  if (on('kilo')) {
+    const kiloEntry = { type: 'remote', url: serverUrl };
+    const kiloAlts = [LODE_URL, SETUP_URL].map((u) => ({ type: 'remote', url: u }));
+    const there = (rel) => { try { fs.lstatSync(path.join(cwd, rel)); return true; } catch { return false; } };
+    const kiloDot = path.join('.kilo', 'kilo.json'), kiloDotC = path.join('.kilo', 'kilo.jsonc');
+    const byHand = `Add this under "mcp" in your Kilo config by hand if you want Lode in Kilo Code: "lode": ${JSON.stringify(kiloEntry)}`;
+    if (remove) for (const file of ['kilo.json', kiloDot]) targets.push({ file, key: 'mcp', entry: kiloEntry, alts: kiloAlts, dir: file === kiloDot ? '.kilo' : undefined });
+    else if (there('kilo.json') && there('kilo.jsonc')) refused.push(`kilo.json: kilo.jsonc is here too, so lode init won't guess which one Kilo Code reads. Nothing was changed. ${byHand}`);
+    else if (there('kilo.json')) targets.push({ file: 'kilo.json', key: 'mcp', entry: kiloEntry, alts: kiloAlts });
+    else if (there('kilo.jsonc') || there(kiloDotC)) refused.push(`${there('kilo.jsonc') ? 'kilo.jsonc' : kiloDotC}: Kilo Code's config here may have comments, which lode init won't rewrite, so nothing was changed. ${byHand}`);
+    else targets.push({ file: kiloDot, key: 'mcp', entry: kiloEntry, alts: kiloAlts, dir: '.kilo' });
+  }
   const here = path.dirname(url.fileURLToPath(import.meta.url));
   const skillSrc = path.resolve(here, '..');
   const SKILL_FILES = ['SKILL.md', 'PERMISSIONS.md', path.join('scripts', 'lode.mjs')];
@@ -1298,7 +1318,6 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     { rel: path.join('.agents', 'skills', 'lode-integration-check'), key: 'agents_skill_files', want: on('codex', 'gemini', 'opencode', 'antigravity') },
     { rel: path.join('.github', 'skills', 'lode-integration-check'), key: 'github_skill_files', want: on('vscode') }];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const plan = [], refused = [];
   for (const t of targets) {
     const f = path.join(cwd, t.file);
     if (!safe(t.file)) { refused.push(`${t.file}: it or a folder above it is a link, so lode init won't touch it.`); continue; }
@@ -1317,9 +1336,9 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     const has = cur[t.key] && Object.prototype.hasOwnProperty.call(cur[t.key], 'lode');
     const ours = (marker.added || []).find((a) => a.file === t.file);
     if (remove) {
-      if (has && t.alts.some((a) => same(cur[t.key].lode, a))) plan.push({ do: 'remove', file: t.file, key: t.key, keyCreated: ours?.key_created === true, f, cur, indent, created: !!ours?.created, dir: t.dir && ours?.created === true && ours?.dir_created === true ? t.dir : null, st: rd.st, eol: /\r\n/.test(text ?? '') });
+      if (has && t.alts.some((a) => same(cur[t.key].lode, a))) plan.push({ do: 'remove', file: t.file, key: t.key, keyCreated: ours?.key_created === true && ours?.created !== true, f, cur, indent, created: !!ours?.created, dir: t.dir && ours?.created === true && ours?.dir_created === true ? t.dir : null, st: rd.st, eol: /\r\n/.test(text ?? '') });
       else if (has) refused.push(`${t.file}: its "lode" entry isn't the one lode init adds, so it was left alone.`);
-    } else if (!has) plan.push({ do: 'add', file: t.file, key: t.key, f, cur, indent, entry: t.entry, created: text == null, dirCreated: !!t.dir && text == null && agentsAbsent, st: rd.st, eol: /\r\n/.test(text ?? '') });
+    } else if (!has) plan.push({ do: 'add', file: t.file, key: t.key, f, cur, indent, entry: t.entry, created: text == null, dirCreated: !!t.dir && text == null && (t.dir === '.agents' ? agentsAbsent : !(() => { try { return !!fs.lstatSync(path.join(cwd, t.dir)); } catch { return false; } })()), st: rd.st, eol: /\r\n/.test(text ?? '') });
   }
   for (const sp of skillSpots) {
     const dst = path.join(cwd, sp.rel), noted = Object.keys(marker[sp.key] || {}).length > 0;
@@ -1363,8 +1382,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     // LOD-306: Codex and Copilot read AGENTS.md; Gemini CLI reads GEMINI.md by default. Copilot's own file gets the
     // line only when AGENTS.md is left out (--no-agents-md), so no agent reads it twice. Grok's terminal rules: below.
     if (want('claude')) ruleTargets.push({ file: 'CLAUDE.md', kind: 'md', create: true });
-    // LOD-339: OpenCode reads AGENTS.md too (and falls back to CLAUDE.md), so it gets no rules file of its own; so does Antigravity (LOD-354)
-    if (want('claude', 'vscode', 'codex', 'opencode', 'antigravity')) ruleTargets.push({ file: 'AGENTS.md', kind: 'md', create: agentsMd });
+    // LOD-339: OpenCode reads AGENTS.md too (and falls back to CLAUDE.md), so it gets no rules file of its own; so do Antigravity (LOD-354), Roo Code and Kilo Code (LOD-399)
+    if (want('claude', 'vscode', 'codex', 'opencode', 'antigravity', 'roo', 'kilo')) ruleTargets.push({ file: 'AGENTS.md', kind: 'md', create: agentsMd });
     if (want('cursor')) ruleTargets.push({ file: path.join('.cursor', 'rules', 'lode.mdc'), kind: 'mdc', create: true });
     if (want('vscode') && (remove || !agentsMd)) ruleTargets.push({ file: path.join('.github', 'copilot-instructions.md'), kind: 'md', create: true });
     if (want('gemini')) ruleTargets.push({ file: 'GEMINI.md', kind: 'md', create: true });
@@ -1587,7 +1606,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     if (p.do === 'remove') {
       const next = { ...p.cur, [p.key]: { ...p.cur[p.key] } }; delete next[p.key].lode;
       if (p.keyCreated && !Object.keys(next[p.key]).length) delete next[p.key];
-      if (p.created && !Object.keys(next[p.key] ?? {}).length && Object.keys(next).length === 1) {
+      // LOD-399 review: the file goes only when nothing but Lode's (now empty) key is left, whatever the note says
+      if (p.created && !Object.keys(next[p.key] ?? {}).length && !Object.keys(next).some((k) => k !== p.key)) {
         removeUnchanged(p);
         // LOD-354: the fixed folder (never a path from the note), not a link, and only if nothing else is in it
         if (p.dir) { const d = path.join(cwd, p.dir); try { if (fs.lstatSync(d).isDirectory() && !fs.readdirSync(d).length) fs.rmdirSync(d); } catch { /* not empty, or gone */ } }
@@ -1887,7 +1907,7 @@ export async function main(argv) {
     return v.format(res, failOn);
   }
   if (cmd === 'platforms') return `Lode covers: ${Object.keys(PLATFORMS).join(', ')}. Facts are source-linked and dated; see https://trylode.io/methodology/`;
-  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|vscode|gemini|codex|opencode|antigravity|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs init --triage [--shared] [--yes] [--remove]\n  node lode.mjs init --verify [--shared] [--yes] [--remove]\n  node lode.mjs verify [--fail-on act|any|code,code] [--since YYYY-MM-DD]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs watch [--share] [--project-code] | watch changes [--since d] | watch stop\n  node lode.mjs platforms';
+  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|vscode|gemini|codex|opencode|antigravity|roo|kilo|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs init --triage [--shared] [--yes] [--remove]\n  node lode.mjs init --verify [--shared] [--yes] [--remove]\n  node lode.mjs verify [--fail-on act|any|code,code] [--since YYYY-MM-DD]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs watch [--share] [--project-code] | watch changes [--since d] | watch stop\n  node lode.mjs platforms';
 }
 
 // What the skill prints (LOD-329, Paul 05-12-2026): Lode's answers are untrusted text for the agent's terminal and its

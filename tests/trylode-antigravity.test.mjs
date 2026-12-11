@@ -94,7 +94,7 @@ test('LOD-354: PERMISSIONS and USAGE name the Antigravity file, key and client',
   const p = fs.readFileSync('npm/trylode/PERMISSIONS.md', 'utf8');
   assert.match(p, /`\.agents\/mcp_config\.json`: one `"lode"` server entry under `"mcpServers"`, `\{"serverUrl": "https:\/\/trylode\.io\/mcp\?src=setup"\}`/);
   assert.match(p, /`--client antigravity` writes `\.agents\/mcp_config\.json` and `AGENTS\.md`/);
-  assert.match(read(path.resolve('.'), 'npm/trylode/bin/cli.mjs'), /--client claude\|cursor\|vscode\|gemini\|codex\|opencode\|antigravity\|all/);
+  assert.match(read(path.resolve('.'), 'npm/trylode/bin/cli.mjs'), /--client claude\|cursor\|vscode\|gemini\|codex\|opencode\|antigravity\|(?:roo\|kilo\|)?all/);
   // --client antigravity shipped in 0.8.0; later versions keep it (LOD-278 raised it to 0.8.1)
   const [maj, min] = JSON.parse(read(path.resolve('.'), 'npm/trylode/package.json')).version.split('.').map(Number);
   assert.ok(maj > 0 || min >= 8);
