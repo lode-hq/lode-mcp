@@ -54,3 +54,5 @@ Lovable's agent uses Lode once its instructions tell it to. Two steps:
 2. Workspace settings → Instructions (workspace owners and admins), paste: "Before you add, recommend or install a third-party integration or SDK, or write its price, plan or limits into the app, check it with the Lode connector: call find_integrations for the options or get_integration for the one you are adding. Quote Lode's facts with their dates. If Lode has no record, say it is not documented by Lode, not that it is unsupported."
 
 Or, instead of step 2, import the skill: Workspace settings → Skills → Add → Import from GitHub → `https://github.com/lode-hq/lode-mcp/tree/main/skills/lode-lovable` (or Account settings → Skills for a personal skill, no admin needed). An `AGENTS.md` at the top of a Lovable project with the same rule works too: Lovable reads it with every message.
+
+Or start from the Lode starter: remix https://lovable.dev/projects/fed24d17-6f8e-487e-bc0b-6c27f3c7aa53/remix (sign in to Lovable first). Remixing copies the project, including its `AGENTS.md`, into your own workspace; connectors are not copied, so add step 1 in your workspace for direct lookups.
