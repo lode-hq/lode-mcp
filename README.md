@@ -110,6 +110,8 @@ url = "https://trylode.io/mcp"
 
 To add Lode Gate as well (Lode's facts just before Codex installs a package Lode knows; macOS and Linux): `codex plugin marketplace add lode-hq/lode-mcp`, then `codex plugin add lode-gate@lode`, then trust the hook in `/hooks`.
 
+To add the failure hook (Lode's facts when a shell command fails with an integration error it recognises; macOS and Linux): `codex plugin marketplace add lode-hq/lode-mcp`, then `codex plugin add lode-triage@lode`, then trust the hook in `/hooks`. It sends only the app, the platform, a failure code and the HTTP status number if one is shown, never the command or its output.
+
 **Gemini CLI:** install the extension from this repository:
 
 ```bash
@@ -198,7 +200,7 @@ Or copy [`skills/lode-integration-check/`](skills/lode-integration-check/) into 
 | [`plugin.json`](plugin.json) + [`mcp.json`](mcp.json) | [Agent Plugins](https://agent-plugins.org) package (MCP server plus the skill): ChatGPT, Codex, Grok Build, VS Code |
 | [`.cursor-plugin/plugin.json`](.cursor-plugin/plugin.json) | Grok Build plugin: the MCP server, the rule and the skill |
 | [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) | Claude Code plugins: `lode` (the MCP server and the skill) optional `lode-gate` (adds Lode's facts to Claude's context just before it installs a package Lode knows) and optional `lode-triage` (adds Lode's facts when a shell command fails with an integration error it recognises). `claude plugin marketplace add lode-hq/lode-mcp`, then `claude plugin install lode@lode` |
-| [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json) | Codex plugin marketplace: optional `lode-gate` (adds Lode's facts just before Codex installs a package Lode knows; macOS and Linux). `codex plugin marketplace add lode-hq/lode-mcp`, then `codex plugin add lode-gate@lode` |
+| [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json) | Codex plugin marketplace: optional `lode-gate` (adds Lode's facts just before Codex installs a package Lode knows) and optional `lode-triage` (adds Lode's facts when a shell command fails with an integration error it recognises); macOS and Linux. `codex plugin marketplace add lode-hq/lode-mcp`, then `codex plugin add lode-gate@lode` or `codex plugin add lode-triage@lode` |
 | [`llms-install.md`](llms-install.md) | Setup notes for agents installing Lode (Cline) |
 
 ## Also available
