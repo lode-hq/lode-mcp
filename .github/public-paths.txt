@@ -4,6 +4,7 @@
 # Adding a line here is the only way to make something new public: review that change.
 .agents
 .antigravity-plugin
+.claude
 .claude-plugin
 .cursor-plugin
 .github

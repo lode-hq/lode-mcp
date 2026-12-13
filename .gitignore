@@ -4,3 +4,7 @@ reports/
 private/
 drafts/
 *.private.md
+
+# Only the shared settings file is public; every other file under .claude/ (local settings, session files) stays out.
+.claude/*
+!.claude/settings.json
