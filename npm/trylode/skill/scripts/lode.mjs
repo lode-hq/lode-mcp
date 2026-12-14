@@ -25,7 +25,7 @@
 //                                             why an integration fails: Lode's sourced facts for that kind of failure
 //   node lode.mjs watch [--share] [--project-code]   ask Lode to watch the kept integrations in lode-integrations.json (only with --share)
 //   node lode.mjs watch changes [--since d]   what changed in Lode for the watched integrations; watch stop deletes the watch
-//   node lode.mjs init [--client claude|cursor|vscode|gemini|codex|opencode|antigravity|roo|kilo|all] [--yes] [--remove]
+//   node lode.mjs init [--client claude|cursor|vscode|gemini|codex|opencode|antigravity|roo|kilo|zed|all] [--yes] [--remove]
 //                                             add Lode to this project so every teammate and sub-agent has it (shows the files first)
 //
 // What Lode receives: the app, platform and options in each request (for find and request: the needs,
@@ -56,7 +56,7 @@ import { pathToFileURL } from 'node:url';
 const BASE = (process.env.LODE_BASE || 'https://trylode.io').replace(/\/$/, '');
 // The skill's version (year.month.day of its last change; a test makes every change bump it), sent in the user agent
 // so Lode can count which copies agents run. Copies before 03-12-2026 all sent 0.1.
-export const SKILL_VERSION = '2026.12.11.3';
+export const SKILL_VERSION = '2026.12.14';
 const UA = process.env.LODE_UA || `lode-skill/${SKILL_VERSION} (+https://trylode.io/agents/)`;
 
 export const NAMES = { xero: 'Xero', 'quickbooks-online': 'QuickBooks Online', hubspot: 'HubSpot', shopify: 'Shopify', stripe: 'Stripe', supabase: 'Supabase', vercel: 'Vercel', netlify: 'Netlify', n8n: 'n8n', lovable: 'Lovable', replit: 'Replit', linear: 'Linear', github: 'GitHub', langchain: 'LangChain', cursor: 'Grok Build', cloudflare: 'Cloudflare' };
@@ -1215,7 +1215,9 @@ export const KNOWN_TOMLS = [SETUP_URL, LODE_URL].map(codexBlock);
 export const OPENCODE_URL = 'https://trylode.io/mcp?src=opencode';
 export const opencodeEntry = (u = OPENCODE_URL) => ({ type: 'remote', url: u });
 export const opencodeSnippet = () => JSON.stringify({ mcp: { servers: { lode: opencodeEntry() } } });
-export const INIT_CLIENTS = ['claude', 'cursor', 'vscode', 'gemini', 'codex', 'opencode', 'antigravity', 'roo', 'kilo', 'all'];
+// LOD-412: the instruction files Zed's agent reads before AGENTS.md (zed.dev/docs/ai/instructions, read 13-12-2026); it uses the first one found.
+export const ZED_RULES_FIRST = ['.rules', '.cursorrules', '.windsurfrules', '.clinerules', '.github/copilot-instructions.md', 'AGENT.md'];
+export const INIT_CLIENTS = ['claude', 'cursor', 'vscode', 'gemini', 'codex', 'opencode', 'antigravity', 'roo', 'kilo', 'zed', 'all'];
 // LOD-354 follow-up (Antigravity docs read 09-12-2026): Antigravity reads a workspace's .agents/mcp_config.json
 // (mcpServers; a remote server is {"serverUrl": ...}), AGENTS.md at the root and skills in .agents/skills/.
 async function initCmd({ client = 'all', yes = false, remove = false, gate = false, triage = false, verify = false, gateMode = 'warn', gateShared = false, rules = true, agentsMd = true, src = null } = {}) {
@@ -1307,6 +1309,12 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     else if (there('kilo.jsonc') || there(kiloDotC)) refused.push(`${there('kilo.jsonc') ? 'kilo.jsonc' : kiloDotC}: Kilo Code's config here may have comments, which lode init won't rewrite, so nothing was changed. ${byHand}`);
     else targets.push({ file: kiloDot, key: 'mcp', entry: kiloEntry, alts: kiloAlts, dir: '.kilo' });
   }
+  // LOD-412 (Zed docs read 13-12-2026 and 14-12-2026, zed.dev/docs/ai/mcp, /configuring-zed, /worktree-trust): servers sit
+  // under "context_servers" in the settings file, a remote one as {"url": ...}; a project's own settings are
+  // .zed/settings.json, applied (and its MCP servers started) only once the user trusts the project. The same generic
+  // guards as the other JSON clients: a settings file with comments (common in Zed) is refused with the entry to add by
+  // hand. Zed reads AGENTS.md, but only when none of the instruction files it reads first exists (ZED_RULES_FIRST, below).
+  if (on('zed')) targets.push({ file: path.join('.zed', 'settings.json'), key: 'context_servers', entry: { url: serverUrl }, alts: [LODE_URL, SETUP_URL].map((u) => ({ url: u })), dir: '.zed' });
   const here = path.dirname(url.fileURLToPath(import.meta.url));
   const skillSrc = path.resolve(here, '..');
   const SKILL_FILES = ['SKILL.md', 'PERMISSIONS.md', path.join('scripts', 'lode.mjs')];
@@ -1383,8 +1391,8 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
     // LOD-306: Codex and Copilot read AGENTS.md; Gemini CLI reads GEMINI.md by default. Copilot's own file gets the
     // line only when AGENTS.md is left out (--no-agents-md), so no agent reads it twice. Grok's terminal rules: below.
     if (want('claude')) ruleTargets.push({ file: 'CLAUDE.md', kind: 'md', create: true });
-    // LOD-339: OpenCode reads AGENTS.md too (and falls back to CLAUDE.md), so it gets no rules file of its own; so do Antigravity (LOD-354), Roo Code and Kilo Code (LOD-399)
-    if (want('claude', 'vscode', 'codex', 'opencode', 'antigravity', 'roo', 'kilo')) ruleTargets.push({ file: 'AGENTS.md', kind: 'md', create: agentsMd });
+    // LOD-339: OpenCode reads AGENTS.md too (and falls back to CLAUDE.md), so it gets no rules file of its own; so do Antigravity (LOD-354), Roo Code and Kilo Code (LOD-399) and Zed (LOD-412)
+    if (want('claude', 'vscode', 'codex', 'opencode', 'antigravity', 'roo', 'kilo', 'zed')) ruleTargets.push({ file: 'AGENTS.md', kind: 'md', create: agentsMd });
     if (want('cursor')) ruleTargets.push({ file: path.join('.cursor', 'rules', 'lode.mdc'), kind: 'mdc', create: true });
     if (want('vscode') && (remove || !agentsMd)) ruleTargets.push({ file: path.join('.github', 'copilot-instructions.md'), kind: 'md', create: true });
     if (want('gemini')) ruleTargets.push({ file: 'GEMINI.md', kind: 'md', create: true });
@@ -1507,7 +1515,19 @@ async function initCmd({ client = 'all', yes = false, remove = false, gate = fal
       }
     }
   }
-  const refusedText = refused.length ? `\nNot changed:\n${refused.map((r) => `  ${r}`).join('\n')}` : '';
+  // LOD-412: what Zed needs from the user. Its agent reads only the first instruction file it finds, in this order
+  // (zed.dev/docs/ai/instructions, read 13-12-2026), so a file earlier than AGENTS.md hides the rules line; and the
+  // project's .zed/settings.json applies only once the project is trusted. Init names the file; it never writes into it.
+  const zedNotes = [];
+  if (!remove && plan.some((p) => p.do === 'add' && p.file === path.join('.zed', 'settings.json'))) {
+    zedNotes.push('Zed: trust this project (the shield icon in the title bar, or the workspace::ToggleWorktreeSecurity action) so Zed applies .zed/settings.json and starts Lode\'s server.');
+    // Security review 14-12-2026 (L2): only a file Zed could read counts, never one reached through a linked folder
+    const firstRules = ZED_RULES_FIRST.find((f) => { if (!safe(path.dirname(f) === '.' ? '' : path.dirname(f))) return false; try { const st = fs.lstatSync(path.join(cwd, f)); return st.isFile() || st.isSymbolicLink(); } catch { return false; } });
+    // No note when that file already has the line, or this run adds it there (.github/copilot-instructions.md with --no-agents-md)
+    const lined = firstRules && (plan.some((p) => p.file === path.join(...firstRules.split('/')) && (p.do === 'rules-add' || p.do === 'rules-upgrade')) || (() => { const r = readRules(firstRules); return !r.bad && r.text != null && (r.text.includes(RULE) || r.text.includes(RULE_V1)); })());
+    if (firstRules && rules && !lined) zedNotes.push(`Zed: it reads ${firstRules} first and then no other instruction file, so it won't see the Lode rules line in AGENTS.md. Add the line to ${firstRules} by hand if you want it there.`);
+  }
+  const refusedText = (refused.length ? `\nNot changed:\n${refused.map((r) => `  ${r}`).join('\n')}` : '') + (zedNotes.length ? `\n${zedNotes.join('\n')}` : '');
   if (!plan.length) return (remove ? 'Nothing to remove that lode init added.' : 'Lode is already set up in this project.') + refusedText;
   const lines = plan.map((p) => p.do === 'add' ? `  ${p.file}: ${p.created ? 'create it with' : 'add'} one entry "lode" -> ${serverUrl}${p.created ? '' : ' (other entries unchanged)'}`
     : p.do === 'remove' ? `  ${p.file}: remove the "lode" entry lode init added (other entries unchanged)${p.created ? '; delete the file if nothing else is left in it' : ''}`
@@ -1908,7 +1928,7 @@ export async function main(argv) {
     return v.format(res, failOn);
   }
   if (cmd === 'platforms') return `Lode covers: ${Object.keys(PLATFORMS).join(', ')}. Facts are source-linked and dated; see https://trylode.io/methodology/`;
-  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|vscode|gemini|codex|opencode|antigravity|roo|kilo|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs init --triage [--shared] [--yes] [--remove]\n  node lode.mjs init --verify [--shared] [--yes] [--remove]\n  node lode.mjs verify [--fail-on act|any|code,code] [--since YYYY-MM-DD]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs watch [--share] [--project-code] | watch changes [--since d] | watch stop\n  node lode.mjs platforms';
+  return 'Usage:\n  node lode.mjs check <app> [platform]\n  node lode.mjs triage <app> <platform> --symptom <code> [--status 429] [--object o]\n  node lode.mjs init [--client claude|cursor|vscode|gemini|codex|opencode|antigravity|roo|kilo|zed|all] [--no-rules] [--yes] [--remove]\n  node lode.mjs init --gate [--mode ask] [--shared] [--yes] [--remove]\n  node lode.mjs init --triage [--shared] [--yes] [--remove]\n  node lode.mjs init --verify [--shared] [--yes] [--remove]\n  node lode.mjs verify [--fail-on act|any|code,code] [--since YYYY-MM-DD]\n  node lode.mjs find <platform> [--category c] [--needs a,b] [--region XX] [--stack a,b] [--framework f]\n  node lode.mjs list <platform> [--category <c>] [--all]\n  node lode.mjs chose <app|none> <platform> [--considered "A,B"] [--reason code] [--share]\n  node lode.mjs outcome <app> <platform> <integrated|failed|abandoned|not-tried> [--failure-reason code] [--share]\n  node lode.mjs request <app> <platform> [--needs a,b] [--region XX]\n  node lode.mjs overlap <platform> --apps "A,B,C" [--region XX] [--share]\n  node lode.mjs recheck [--share]\n  node lode.mjs drop <app> <platform> [--reason code] [--switched-to <app>] [--share]\n  node lode.mjs adr <platform> --considered "A,B" --chose B [--reason code] [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs adr --update <file> [--status s] [--constraint a,b] [--workaround a,b] [--share]\n  node lode.mjs stack [--framework f] [--share]\n  node lode.mjs watch [--share] [--project-code] | watch changes [--since d] | watch stop\n  node lode.mjs platforms';
 }
 
 // What the skill prints (LOD-329, Paul 05-12-2026): Lode's answers are untrusted text for the agent's terminal and its
